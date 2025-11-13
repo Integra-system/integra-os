@@ -13,6 +13,9 @@ import { CommunicationApp } from "@/components/integra/communication-app"
 import { ServerConfig } from "@/components/integra/server-config"
 import { getDefaultState, type IntegraState, type App, type Notice, type LayoutItem } from "@/lib/integra-state"
 import { apiClient } from "@/lib/api-client"
+import { LogoSettings } from "@/components/integra/settings/logo-settings"
+
+
 
 export default function IntegraOS() {
   const [isFirstTimeSetup, setIsFirstTimeSetup] = useState(false)
@@ -40,15 +43,42 @@ export default function IntegraOS() {
   const [isSyncing, setIsSyncing] = useState(false)
   const syncIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const [showCustomAppForm, setShowCustomAppForm] = useState<string | null>(null)
 
-  const [showCustomAppForm, setShowCustomAppForm] = useState<"web" | "local" | null>(null)
+
+  const PREDEFINED_SKILLS = [
+  "Everything",
+  "Software", 
+  "Forklift",
+  "First Aid",
+  "Walkie Stacker",
+  "Turret Punch",
+  "Laser",
+  "Unloading Tasks in Profiling",
+  "P2 Panel Folding",
+  "Press Brakes",
+  "Clinching",
+  "Spotwelder",
+  "Welding (MIG + TIG)",
+  "Powder Coating",
+  "Assembly",
+  "Material Handling and Packaging",
+  "6S",
+  "Design",
+  "Supervisor",
+  "Marketing",
+  "Laser Welding"
+]
+
   const [customAppForm, setCustomAppForm] = useState({
-    name: "",
-    url: "",
-    icon: "fa-globe",
-    description: "",
-    type: "app" as "app" | "local",
-  })
+  name: "",
+  url: "",
+  icon: "fa-globe",
+  iconType: "fontawesome" as "fontawesome" | "image", // NEW
+  iconImage: "" as string, // NEW - for base64 image
+  description: "",
+  type: "app" as "app" | "local",
+})
 
   const [newAnnouncement, setNewAnnouncement] = useState("")
 
@@ -68,6 +98,39 @@ export default function IntegraOS() {
     lastChecked: null,
   })
 
+// --- Personal Layout for Shop Floor Users ---
+const [personalLayout, setPersonalLayout] = useState<LayoutItem[]>(() => {
+  if (typeof window === 'undefined') return []
+  const saved = localStorage.getItem("integra_personal_layout")
+  return saved ? JSON.parse(saved) : []
+})
+
+  // --- Theme Customization State ---
+const [theme, setTheme] = useState(() => {
+  if (typeof window === 'undefined') {
+    return {
+      primary: "#0067b8",
+      secondary: "#ffffff",
+      accent: "#e0f0ff",
+      background: "#f5f9ff",
+      text: "#1a1a1a",
+      font: "Inter, sans-serif",
+      logo: "/assets/integra-logo.png",
+    }
+  }
+  const saved = localStorage.getItem("integra_theme")
+  return saved
+    ? JSON.parse(saved)
+    : {
+        primary: "#0067b8",
+        secondary: "#ffffff",
+        accent: "#e0f0ff",
+        background: "#f5f9ff",
+        text: "#1a1a1a",
+        font: "Inter, sans-serif",
+        logo: "/assets/integra-logo.png",
+      }
+})
   // --- Training Module State ---
   const [employees, setEmployees] = useState<any[]>([])
   const [trainingRecords, setTrainingRecords] = useState<any[]>([])
@@ -78,6 +141,7 @@ export default function IntegraOS() {
     department: "",
     position: "",
     hireDate: "",
+   skills: [] as string[],
   })
   const [selectedEmployeeForTraining, setSelectedEmployeeForTraining] = useState<string | null>(null)
   const [newTrainingRecordForm, setNewTrainingRecordForm] = useState({
@@ -104,6 +168,28 @@ export default function IntegraOS() {
       loadFromServer()
     }
   }, [])
+
+useEffect(() => {
+  // Map React theme keys to your actual CSS variables
+  const cssVarMap: Record<string, string> = {
+    primary: "--primary",
+    secondary: "--secondary",
+    accent: "--accent",
+    background: "--background",
+    text: "--foreground",
+    font: "--font-sans",
+    logo: "--logo-url",
+  }
+
+  Object.entries(theme).forEach(([key, value]) => {
+    const cssVar = cssVarMap[key]
+    if (cssVar) document.documentElement.style.setProperty(cssVar, value)
+  })
+
+  localStorage.setItem("integra_theme", JSON.stringify(theme))
+}, [theme])
+
+
 
   useEffect(() => {
     if (openModal === "training" && serverConnected) {
@@ -358,104 +444,141 @@ export default function IntegraOS() {
   }
 
   const handleAddEmployee = async () => {
-    if (
-      !newEmployeeForm.name ||
-      !newEmployeeForm.department ||
-      !newEmployeeForm.position ||
-      !newEmployeeForm.hireDate
-    ) {
-      alert("Please fill in all required fields")
-      return
-    }
-
-    const newEmployee = {
-      id: `emp_${Date.now()}`,
-      ...newEmployeeForm,
-      createdAt: Date.now(),
-    }
-
-    const success = await apiClient.createEmployee(newEmployee)
-    if (success) {
-      await loadTrainingData()
-      setNewEmployeeForm({ name: "", department: "", position: "", hireDate: "" })
-    } else {
-      alert("Failed to add employee")
-    }
+  // Permission check: Only Administrator can add employees
+  if (state.currentUser.role !== "administrator") {
+    alert("Only administrators can add employees")
+    return
   }
+  
+  if (
+    !newEmployeeForm.name ||
+    !newEmployeeForm.department ||
+    !newEmployeeForm.position ||
+    !newEmployeeForm.hireDate
+  ) {
+    alert("Please fill in all required fields")
+    return
+  }
+
+  const newEmployee = {
+    id: `emp_${Date.now()}`,
+    ...newEmployeeForm,
+    createdAt: Date.now(),
+    skills: newEmployeeForm.skills || [],
+  }
+
+  const success = await apiClient.createEmployee(newEmployee)
+  if (success) {
+    await loadTrainingData()
+    setNewEmployeeForm({ 
+      name: "", 
+      department: "", 
+      position: "", 
+      hireDate: "",
+      skills: []  // FIXED: Added inside the object
+    })
+  } else {
+    alert("Failed to add employee")
+  }
+}
 
   const handleUpdateEmployee = async () => {
-    if (!editingEmployee) return
-
-    const success = await apiClient.updateEmployee(editingEmployee.id, {
-      name: editingEmployee.name,
-      department: editingEmployee.department,
-      position: editingEmployee.position,
-      hireDate: editingEmployee.hireDate,
-    })
-
-    if (success) {
-      await loadTrainingData()
-      setEditingEmployee(null)
-    } else {
-      alert("Failed to update employee")
-    }
+  // Permission check: Only Administrator can edit employees
+  if (state.currentUser.role !== "administrator") {
+    alert("Only administrators can edit employees")
+    return
   }
+
+  if (!editingEmployee) return
+
+  const success = await apiClient.updateEmployee(editingEmployee.id, {
+    name: editingEmployee.name,
+    department: editingEmployee.department,
+    position: editingEmployee.position,
+    hireDate: editingEmployee.hireDate,
+  })
+
+  if (success) {
+    await loadTrainingData()
+    setEditingEmployee(null)
+  } else {
+    alert("Failed to update employee")
+  }
+}
 
   const handleDeleteEmployee = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this employee? All training records will also be deleted.")) return
-
-    const success = await apiClient.deleteEmployee(id)
-    if (success) {
-      await loadTrainingData()
-    } else {
-      alert("Failed to delete employee")
-    }
+  // Permission check: Only Administrator can delete employees
+  if (state.currentUser.role !== "administrator") {
+    alert("Only administrators can delete employees")
+    return
   }
+
+  if (!confirm("Are you sure you want to delete this employee? All training records will also be deleted.")) return
+
+  const success = await apiClient.deleteEmployee(id)
+  if (success) {
+    await loadTrainingData()
+  } else {
+    alert("Failed to delete employee")
+  }
+}
 
   const handleAddTrainingRecord = async () => {
-    if (!selectedEmployeeForTraining || !newTrainingRecordForm.trainingId || !newTrainingRecordForm.completedDate) {
-      alert("Please fill in all required fields")
-      return
-    }
-
-    const newRecord = {
-      id: `record_${Date.now()}`,
-      employeeId: selectedEmployeeForTraining,
-      trainingId: newTrainingRecordForm.trainingId,
-      trainingType: newTrainingRecordForm.trainingType,
-      completedDate: newTrainingRecordForm.completedDate,
-      expiryDate: newTrainingRecordForm.expiryDate || undefined,
-      score: newTrainingRecordForm.score ? Number.parseInt(newTrainingRecordForm.score) : undefined,
-      notes: newTrainingRecordForm.notes || undefined,
-    }
-
-    const success = await apiClient.createTrainingRecord(newRecord)
-    if (success) {
-      await loadTrainingData()
-      setSelectedEmployeeForTraining(null)
-      setNewTrainingRecordForm({
-        trainingId: "",
-        trainingType: "document",
-        completedDate: "",
-        expiryDate: "",
-        score: "",
-        notes: "",
-      })
-    } else {
-      alert("Failed to add training record")
-    }
+  // Permission check: Only Administrator and Manager can add training records
+  if (state.currentUser.role !== "administrator" && state.currentUser.role !== "manager") {
+    alert("Only administrators and managers can add training records")
+    return
   }
 
-  const handleDeleteTrainingRecord = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this training record?")) return
-
-    const success = await apiClient.deleteTrainingRecord(id)
-    if (success) {
-      await loadTrainingData()
-    } else {
-      alert("Failed to delete training record")
-    }
+  if (!selectedEmployeeForTraining || !newTrainingRecordForm.trainingId || !newTrainingRecordForm.completedDate) {
+    alert("Please fill in all required fields")
+    return
   }
+
+  const newRecord = {
+    id: `record_${Date.now()}`,
+    employeeId: selectedEmployeeForTraining,
+    trainingId: newTrainingRecordForm.trainingId,
+    trainingType: newTrainingRecordForm.trainingType,
+    completedDate: newTrainingRecordForm.completedDate,
+    expiryDate: newTrainingRecordForm.expiryDate || undefined,
+    score: newTrainingRecordForm.score ? Number.parseInt(newTrainingRecordForm.score) : undefined,
+    notes: newTrainingRecordForm.notes || undefined,
+  }
+
+  const success = await apiClient.createTrainingRecord(newRecord)
+  if (success) {
+    await loadTrainingData()
+    setSelectedEmployeeForTraining(null)
+    setNewTrainingRecordForm({
+      trainingId: "",
+      trainingType: "document",
+      completedDate: "",
+      expiryDate: "",
+      score: "",
+      notes: "",
+    })
+  } else {
+    alert("Failed to add training record")
+  }
+}
+
+   const handleDeleteTrainingRecord = async (id: string) => {
+  // Permission check: Only Administrator and Manager can delete training records
+  if (state.currentUser.role !== "administrator" && state.currentUser.role !== "manager") {
+    alert("Only administrators and managers can delete training records")
+    return
+  }
+
+  if (!confirm("Are you sure you want to delete this training record?")) return
+
+  const success = await apiClient.deleteTrainingRecord(id)
+  if (success) {
+    await loadTrainingData()
+  } else {
+    alert("Failed to delete training record")
+  }
+}
 
   const getEmployeeTrainingStatus = (employeeId: string, trainingId: string) => {
     return trainingRecords.find((r) => r.employeeId === employeeId && r.trainingId === trainingId)
@@ -562,8 +685,17 @@ export default function IntegraOS() {
 
   const canManage = state.currentUser.role === "administrator" || state.currentUser.role === "manager"
   const isAdmin = state.currentUser.role === "administrator"
+  const canManageTraining = state.currentUser.role === "administrator" || state.currentUser.role === "manager"
   const roleForLayout = state.editingLayoutForRole || state.currentUser.role
-  const layoutItems = isEditingMainBoard ? editingLayout : state.layouts[roleForLayout] || []
+const layoutItems =
+  state.currentUser.role === "shop_floor"
+    ? personalLayout.length > 0
+      ? personalLayout
+      : state.layouts.shop_floor
+    : isEditingMainBoard
+      ? editingLayout
+      : state.layouts[roleForLayout] || [];
+
 
   const handleUserChange = (role: string) => {
     const targetUser = state.users[role]
@@ -623,80 +755,98 @@ export default function IntegraOS() {
   }
 
   const handleAddNotice = async () => {
-    if (!newNoticeForm.title.trim() || !selectedFile) {
-      alert("Please provide a title and select a PDF file")
-      return
-    }
-
-    setUploadingPDF(true)
-
-    try {
-      const pdfUrl = await apiClient.uploadPdf(selectedFile)
-      if (!pdfUrl) {
-        throw new Error("Upload failed")
-      }
-
-      const newNotice: Notice = {
-        id: `notice_${Date.now()}`,
-        title: newNoticeForm.title.trim(),
-        url: pdfUrl,
-        pinned: false,
-      }
-
-      setState({
-        ...state,
-        noticeBoardItems: [...state.noticeBoardItems, newNotice],
-      })
-
-      setNewNoticeForm({ title: "", url: "" })
-      setSelectedFile(null)
-    } catch (error) {
-      console.error("Error uploading PDF:", error)
-      alert("Failed to upload PDF. Please try again.")
-    } finally {
-      setUploadingPDF(false)
-    }
+  // Permission check: Only Administrator and Manager can add notices
+  if (state.currentUser.role !== "administrator" && state.currentUser.role !== "manager") {
+    alert("Only administrators and managers can add notices")
+    return
   }
 
-  const handleRemoveNotice = async (noticeId: string) => {
-    if (!confirm("Are you sure you want to remove this notice?")) return
-
-    const notice = state.noticeBoardItems.find((n) => n.id === noticeId)
-    if (!notice) return
-
-    try {
-      await apiClient.deletePdf(notice.url)
-
-      setState({
-        ...state,
-        noticeBoardItems: state.noticeBoardItems.filter((n) => n.id !== noticeId),
-      })
-    } catch (error) {
-      console.error("Error deleting PDF:", error)
-      alert("Failed to delete PDF. The notice will be removed from the list.")
-      setState({
-        ...state,
-        noticeBoardItems: state.noticeBoardItems.filter((n) => n.id !== noticeId),
-      })
-    }
+  if (!newNoticeForm.title.trim() || !selectedFile) {
+    alert("Please provide a title and select a PDF file")
+    return
   }
 
-  const handleTogglePin = (noticeId: string) => {
-    const notice = state.noticeBoardItems.find((n) => n.id === noticeId)
-    if (!notice) return
+  setUploadingPDF(true)
 
-    // Check if we're trying to pin and already have 4 pinned
-    const pinnedCount = state.noticeBoardItems.filter((n) => n.pinned).length
-    if (!notice.pinned && pinnedCount >= 4) {
-      alert("You can only pin up to 4 notices at a time. Unpin another notice first.")
-      return
+  try {
+    const pdfUrl = await apiClient.uploadPdf(selectedFile)
+    if (!pdfUrl) {
+      throw new Error("Upload failed")
+    }
+
+    const newNotice: Notice = {
+      id: `notice_${Date.now()}`,
+      title: newNoticeForm.title.trim(),
+      url: pdfUrl,
+      pinned: false,
     }
 
     setState({
       ...state,
-      noticeBoardItems: state.noticeBoardItems.map((n) => (n.id === noticeId ? { ...n, pinned: !n.pinned } : n)),
+      noticeBoardItems: [...state.noticeBoardItems, newNotice],
+    })
+
+    setNewNoticeForm({ title: "", url: "" })
+    setSelectedFile(null)
+  } catch (error) {
+    console.error("Error uploading PDF:", error)
+    alert("Failed to upload PDF. Please try again.")
+  } finally {
+    setUploadingPDF(false)
+  }
+}
+
+const handleRemoveNotice = async (noticeId: string) => {
+  // Permission check: Only Administrator and Manager can remove notices
+  if (state.currentUser.role !== "administrator" && state.currentUser.role !== "manager") {
+    alert("Only administrators and managers can remove notices")
+    return
+  }
+
+  if (!confirm("Are you sure you want to remove this notice?")) return
+
+  const notice = state.noticeBoardItems.find((n) => n.id === noticeId)
+  if (!notice) return
+
+  try {
+    await apiClient.deletePdf(notice.url)
+
+    setState({
+      ...state,
+      noticeBoardItems: state.noticeBoardItems.filter((n) => n.id !== noticeId),
+    })
+  } catch (error) {
+    console.error("Error deleting PDF:", error)
+    alert("Failed to delete PDF. The notice will be removed from the list.")
+    setState({
+      ...state,
+      noticeBoardItems: state.noticeBoardItems.filter((n) => n.id !== noticeId),
     })
   }
+}
+
+  const handleTogglePin = (noticeId: string) => {
+  // Permission check: Only Administrator and Manager can pin/unpin notices
+  if (state.currentUser.role !== "administrator" && state.currentUser.role !== "manager") {
+    alert("Only administrators and managers can pin/unpin notices")
+    return
+  }
+
+  const notice = state.noticeBoardItems.find((n) => n.id === noticeId)
+  if (!notice) return
+
+  // Check if we're trying to pin and already have 4 pinned
+  const pinnedCount = state.noticeBoardItems.filter((n) => n.pinned).length
+  if (!notice.pinned && pinnedCount >= 4) {
+    alert("You can only pin up to 4 notices at a time. Unpin another notice first.")
+    return
+  }
+
+  setState({
+    ...state,
+    noticeBoardItems: state.noticeBoardItems.map((n) => (n.id === noticeId ? { ...n, pinned: !n.pinned } : n)),
+  })
+}
 
   const handleOpenLayoutEditor = () => {
     const roleToEdit = state.currentUser.role
@@ -733,108 +883,161 @@ export default function IntegraOS() {
     setDraggedItemId(null)
     setDraggedOverIndex(null)
   }
+const handleMainBoardDragStart = (itemId: string, e?: React.DragEvent | React.TouchEvent) => {
+  setDraggedItemId(itemId)
+}
 
-  const handleMainBoardDragStart = (itemId: string, e?: React.DragEvent | React.TouchEvent) => {
-    setDraggedItemId(itemId)
-  }
+const handleMainBoardDragOver = (e: React.DragEvent, index: number) => {
+  e.preventDefault()
+  setDraggedOverIndex(index)
+}
 
-  const handleMainBoardDragOver = (e: React.DragEvent, index: number) => {
-    e.preventDefault()
-    setDraggedOverIndex(index)
-  }
+const handleMainBoardDragLeave = () => {
+  setDraggedOverIndex(null)
+}
 
-  const handleMainBoardDragLeave = () => {
-    setDraggedOverIndex(null)
-  }
+const handleMainBoardDrop = (targetIndex: number) => {
+  if (draggedItemId === null) return
 
-  const handleMainBoardDrop = (targetIndex: number) => {
-    if (draggedItemId === null) return
+  // Choose which layout to modify
+  const currentLayout =
+    state.currentUser.role === "shop_floor" ? personalLayout : editingLayout
 
-    const draggedIndex = editingLayout.findIndex((item) => item.id === draggedItemId)
-    if (draggedIndex === -1) return
+  const draggedIndex = currentLayout.findIndex((item) => item.id === draggedItemId)
+  if (draggedIndex === -1) return
 
-    const newLayout = [...editingLayout]
-    const [draggedItem] = newLayout.splice(draggedIndex, 1)
-    newLayout.splice(targetIndex, 0, draggedItem)
+  const newLayout = [...currentLayout]
+  const [draggedItem] = newLayout.splice(draggedIndex, 1)
+  newLayout.splice(targetIndex, 0, draggedItem)
 
+  // Save the new layout to correct state + persist if shop-floor
+  if (state.currentUser.role === "shop_floor") {
+    setPersonalLayout(newLayout)
+    localStorage.setItem("personalLayout", JSON.stringify(newLayout))
+  } else {
     setEditingLayout(newLayout)
-    setDraggedItemId(null)
-    setDraggedOverIndex(null)
   }
 
-  const handleMainBoardDragEnd = () => {
-    setDraggedItemId(null)
-    setDraggedOverIndex(null)
-  }
+  setDraggedItemId(null)
+  setDraggedOverIndex(null)
+}
 
-  const handleChangeSize = (itemId: string, dimension: "col" | "row", delta: number) => {
-    setEditingLayout((prev) =>
-      prev.map((item) => {
-        if (item.id === itemId) {
-          const newSize = Math.max(1, Math.min(4, item.size[dimension] + delta))
-          return {
-            ...item,
-            size: { ...item.size, [dimension]: newSize },
-          }
+
+const handleMainBoardDragEnd = () => {
+  setDraggedItemId(null)
+  setDraggedOverIndex(null)
+}
+
+const handleChangeSize = (itemId: string, dimension: "col" | "row", delta: number) => {
+  setEditingLayout((prev) =>
+    prev.map((item) => {
+      if (item.id === itemId) {
+        const newSize = Math.max(1, Math.min(4, item.size[dimension] + delta))
+        return {
+          ...item,
+          size: { ...item.size, [dimension]: newSize },
         }
-        return item
-      }),
-    )
+      }
+      return item
+    }),
+  )
+}
+
+const handleAddToLayout = (appId: string) => {
+  const app = state.allAvailableApps.find((a) => a.id === appId)
+  if (!app) return
+
+  const alreadyInLayout = editingLayout.some((item) => item.id === appId)
+  if (alreadyInLayout) return
+
+  const newItem = {
+    id: appId,
+    size: app.type === "widget" ? { col: 2, row: 2 } : { col: 1, row: 1 },
   }
 
-  const handleAddToLayout = (appId: string) => {
-    const app = state.allAvailableApps.find((a) => a.id === appId)
-    if (!app) return
+  // Add to current editing layout
+  setEditingLayout((prev) => [...prev, newItem])
 
-    const alreadyInLayout = editingLayout.some((item) => item.id === appId)
-    if (alreadyInLayout) return
-
-    setEditingLayout((prev) => [
-      ...prev,
-      {
-        id: appId,
-        size: app.type === "widget" ? { col: 2, row: 2 } : { col: 1, row: 1 },
-      },
-    ])
-  }
+  // Also add to ALL other role layouts
+  setState({
+    ...state,
+    layouts: {
+      ...state.layouts,
+      administrator: state.layouts.administrator.some(item => item.id === appId) 
+        ? state.layouts.administrator 
+        : [...state.layouts.administrator, newItem],
+      manager: state.layouts.manager.some(item => item.id === appId)
+        ? state.layouts.manager
+        : [...state.layouts.manager, newItem],
+      shop_floor: state.layouts.shop_floor.some(item => item.id === appId)
+        ? state.layouts.shop_floor
+        : [...state.layouts.shop_floor, newItem],
+    },
+  })
+}
 
   const handleRemoveFromLayout = (itemId: string) => {
     setEditingLayout((prev) => prev.filter((item) => item.id !== itemId))
   }
 
   const handleCreateCustomApp = () => {
-    if (!customAppForm.name || !customAppForm.url) {
-      alert("Please fill in all required fields")
-      return
-    }
-
-    const newApp: App = {
-      id: `custom_${Date.now()}`,
-      name: customAppForm.name,
-      icon: customAppForm.icon,
-      url: customAppForm.url,
-      description: customAppForm.description,
-      roles: ["administrator", "manager", "shop_floor"],
-      type: customAppForm.type,
-      modalId: "app",
-      isCustom: true,
-    }
-
-    setState({
-      ...state,
-      allAvailableApps: [...state.allAvailableApps, newApp],
-    })
-
-    // Reset form
-    setCustomAppForm({
-      name: "",
-      url: "",
-      icon: "fa-globe",
-      description: "",
-      type: "app",
-    })
-    setShowCustomAppForm(null)
+  if (!customAppForm.name || !customAppForm.url) {
+    alert("Please fill in all required fields")
+    return
   }
+
+  // Validate icon based on type
+  if (customAppForm.iconType === "fontawesome" && !customAppForm.icon) {
+    alert("Please enter a FontAwesome icon class")
+    return
+  }
+  if (customAppForm.iconType === "image" && !customAppForm.iconImage) {
+    alert("Please upload an icon image")
+    return
+  }
+
+  const newApp: App = {
+    id: `custom_${Date.now()}`,
+    name: customAppForm.name,
+    icon: customAppForm.iconType === "fontawesome" ? customAppForm.icon : "", // FontAwesome class OR empty
+    iconType: customAppForm.iconType, // NEW: "fontawesome" or "image"
+    customIcon: customAppForm.iconType === "image" ? customAppForm.iconImage : null, // NEW: base64 image OR null
+    url: customAppForm.url,
+    description: customAppForm.description,
+    roles: ["administrator", "manager", "shop_floor"],
+    type: customAppForm.type,
+    modalId: "app",
+    isCustom: true,
+  }
+
+  const newLayoutItem = {
+    id: newApp.id,
+    size: { col: 1, row: 1 },
+  }
+
+  setState({
+    ...state,
+    allAvailableApps: [...state.allAvailableApps, newApp],
+    layouts: {
+      ...state.layouts,
+      administrator: [...state.layouts.administrator, newLayoutItem],
+      manager: [...state.layouts.manager, newLayoutItem],
+      shop_floor: [...state.layouts.shop_floor, newLayoutItem],
+    },
+  })
+
+  // Reset form
+  setCustomAppForm({
+    name: "",
+    url: "",
+    icon: "fa-globe",
+    iconType: "fontawesome", // NEW
+    iconImage: "", // NEW
+    description: "",
+    type: "app",
+  })
+  setShowCustomAppForm(null)
+}
 
   const handleDeleteCustomApp = (appId: string) => {
     if (!confirm("Are you sure you want to delete this custom app?")) return
@@ -902,11 +1105,20 @@ export default function IntegraOS() {
       return (
         <div
           key={app.id}
-          draggable={isEditingMainBoard}
-          onDragStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
-          onDragOver={(e) => isEditingMainBoard && handleMainBoardDragOver(e, index)}
-          onDragLeave={handleMainBoardDragLeave}
-          onDrop={() => isEditingMainBoard && handleMainBoardDrop(index)}
+         draggable={isEditingMainBoard || state.currentUser.role === "shop_floor"}
+onDragStart={() =>
+  (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
+  handleMainBoardDragStart(layoutItem.id)
+}
+onDragOver={(e) =>
+  (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
+  handleMainBoardDragOver(e, index)
+}
+onDrop={() =>
+  (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
+  handleMainBoardDrop(index)
+}
+
           onDragEnd={handleMainBoardDragEnd}
           onTouchStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
           className={`relative ${colSpan} ${rowSpan} rounded-2xl border ${state.config.tileColor} border-border overflow-hidden shadow-sm transition-all ${
@@ -980,125 +1192,120 @@ export default function IntegraOS() {
 
     return (
       <div
-        key={app.id}
-        draggable={isEditingMainBoard}
-        onDragStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
-        onDragOver={(e) => isEditingMainBoard && handleMainBoardDragOver(e, index)}
-        onDragLeave={handleMainBoardDragLeave}
-        onDrop={() => isEditingMainBoard && handleMainBoardDrop(index)}
-        onDragEnd={handleMainBoardDragEnd}
-        onTouchStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
-        onClick={() => handleAppClick(app)}
-        className={`touch-feedback relative ${colSpan} ${rowSpan} rounded-2xl border ${state.config.tileColor} border-border ${
-          isEditingMainBoard ? "cursor-move" : "cursor-pointer"
-        } hover:shadow-xl hover:-translate-y-1 transition-all duration-300 shadow-sm ${
-          isDragging ? "opacity-50 scale-95" : ""
-        } ${isDraggedOver ? "ring-4 ring-primary" : ""} ${isEditingMainBoard ? "ring-2 ring-primary/30" : ""}`}
-      >
-        <div className="h-full p-4 flex flex-col items-center justify-center gap-3 text-center">
-          <div className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
-            <i className={`fas ${app.icon || "fa-globe"} ${state.config.iconColor} text-2xl`}></i>
-          </div>
-          <span className="font-semibold text-sm text-foreground leading-tight line-clamp-2 px-1">{app.name}</span>
-        </div>
-        {isEditingMainBoard && (
-          <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleChangeSize(layoutItem.id, "col", -1)
-                }}
-                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                title="Decrease width"
-              >
-                W-
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleChangeSize(layoutItem.id, "col", 1)
-                }}
-                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                title="Increase width"
-              >
-                W+
-              </button>
-            </div>
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleChangeSize(layoutItem.id, "row", -1)
-                }}
-                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                title="Decrease height"
-              >
-                H-
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleChangeSize(layoutItem.id, "row", 1)
-                }}
-                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                title="Increase height"
-              >
-                H+
-              </button>
-            </div>
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                handleRemoveFromLayout(layoutItem.id)
-              }}
-              className="touch-target touch-feedback w-10 h-20 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground text-sm font-bold transition-colors"
-              title="Remove"
-            >
-              <i className="fas fa-trash"></i>
-            </button>
-          </div>
-        )}
+  key={app.id}
+  draggable={isEditingMainBoard || state.currentUser.role === "shop_floor"}
+  onDragStart={() =>
+    (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
+    handleMainBoardDragStart(layoutItem.id)
+  }
+  onDragOver={(e) =>
+    (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
+    handleMainBoardDragOver(e, index)
+  }
+  onDrop={() =>
+    (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
+    handleMainBoardDrop(index)
+  }
+  onDragEnd={handleMainBoardDragEnd}
+  onTouchStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
+  onClick={() => handleAppClick(app)}
+
+  // 👇 this is the key — makes resize work visually
+  style={{
+    gridColumnEnd: `span ${layoutItem.size.col}`,
+    gridRowEnd: `span ${layoutItem.size.row}`,
+    transition: "all 0.3s ease",
+  }}
+
+  className={`touch-feedback relative rounded-2xl border ${state.config.tileColor} border-border
+    ${isEditingMainBoard ? "cursor-move" : "cursor-pointer"}
+    hover:shadow-xl hover:-translate-y-1 transition-all duration-300 shadow-sm
+    ${isDragging ? "opacity-50 scale-95" : ""}
+    ${isDraggedOver ? "ring-4 ring-primary" : ""}
+    ${isEditingMainBoard ? "ring-2 ring-primary/30" : ""}
+  `}
+>
+  <div className="h-full p-4 flex flex-col items-center justify-center gap-3 text-center">
+  <div className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+    {app.customIcon ? (
+      <img src={app.customIcon} alt={app.name} className="w-10 h-10 object-contain" />
+    ) : (
+      <i className={`fas ${app.icon || "fa-globe"} ${state.config.iconColor} text-2xl`}></i>
+    )}
+  </div>
+  <span className="font-semibold text-sm text-foreground leading-tight line-clamp-2 px-1">{app.name}</span>
+</div>
+
+  {isEditingMainBoard && (
+    <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
+      <div className="flex flex-col gap-2">
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            handleChangeSize(layoutItem.id, "col", -1);
+          }}
+          className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+          title="Decrease width"
+        >
+          W-
+        </button>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            handleChangeSize(layoutItem.id, "col", 1);
+          }}
+          className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+          title="Increase width"
+        >
+          W+
+        </button>
       </div>
+
+      <div className="flex flex-col gap-2">
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            handleChangeSize(layoutItem.id, "row", -1);
+          }}
+          className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+          title="Decrease height"
+        >
+          H-
+        </button>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            handleChangeSize(layoutItem.id, "row", 1);
+          }}
+          className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+          title="Increase height"
+        >
+          H+
+        </button>
+      </div>
+
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          handleRemoveFromLayout(layoutItem.id);
+        }}
+        className="touch-target touch-feedback w-10 h-20 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground text-sm font-bold transition-colors"
+        title="Remove"
+      >
+        <i className="fas fa-trash"></i>
+      </button>
+    </div>
+  )}
+</div>
     )
   }
-
   return (
     <div
-      className={`${state.config.backgroundColor} h-screen overflow-hidden flex flex-col ${isRotated ? "screen-rotated" : ""}`}
-    >
-      <div className="absolute top-2 right-2 z-50 flex items-center gap-2">
-        <button
-          onClick={() => setShowServerConfig(true)}
-          className="px-3 py-1.5 bg-popover border border-border rounded-lg text-xs font-semibold flex items-center gap-2 hover:bg-muted transition-colors"
-          title="Server configuration"
-        >
-          <i className={`fas fa-circle text-xs ${serverConnected ? "text-green-500" : "text-red-500"}`}></i>
-          <span className="text-foreground">{serverConnected ? "Connected" : "Offline"}</span>
-          {isSyncing && <i className="fas fa-sync fa-spin text-xs text-primary"></i>}
-        </button>
-        {serverConnected && (
-          <button
-            onClick={handleReRegisterDevice}
-            className={`px-3 py-1.5 bg-popover border rounded-lg text-xs font-semibold flex items-center gap-2 hover:bg-muted transition-colors ${
-              deviceRegistrationStatus.isRegistered ? "border-green-500/30" : "border-yellow-500/30"
-            }`}
-            title={
-              deviceRegistrationStatus.isRegistered
-                ? "Device is registered. Click to re-register."
-                : "Device not found in registry. Click to register."
-            }
-          >
-            <i
-              className={`fas fa-id-card text-xs ${deviceRegistrationStatus.isRegistered ? "text-green-500" : "text-yellow-500"}`}
-            ></i>
-            <span className="text-foreground">
-              {deviceRegistrationStatus.isRegistered ? "Registered" : "Not Registered"}
-            </span>
-          </button>
-        )}
-      </div>
-
+      className={`${state.config.backgroundColor} h-screen overflow-hidden flex flex-col ${
+        isRotated ? "screen-rotated" : ""
+      }`}
+    
+>
       <IntegraHeader
         currentUser={state.currentUser}
         users={state.users}
@@ -1122,7 +1329,7 @@ export default function IntegraOS() {
       <main className="flex-grow p-8 sm:p-10 lg:p-14 overflow-y-auto">
         <div className="flex justify-between items-start mb-10">
           <div className="flex-1">
-            <h2 className="text-4xl lg:text-5xl font-bold text-foreground mb-3">
+ <h2 className="text-4xl lg:text-5xl font-semibold text-foreground mb-3" style={{ fontFamily: 'Georgia, serif' }}>
               {isEditingMainBoard ? (
                 <span className="flex items-center gap-4">
                   <i className="fas fa-edit text-primary"></i>
@@ -1198,25 +1405,45 @@ export default function IntegraOS() {
         )}
       </main>
 
-      {isEditingMainBoard && (
-        <div className="fixed bottom-10 left-10 right-10 bg-popover border-2 border-primary rounded-full shadow-2xl px-8 py-5 flex items-center justify-center gap-6 z-40">
-          <button
-            onClick={handleCancelLayoutEdit}
-            className="touch-target touch-feedback px-8 py-3 bg-muted text-muted-foreground rounded-full hover:bg-muted/80 transition-colors font-semibold text-base"
-          >
-            <i className="fas fa-times mr-2"></i>
-            Cancel
-          </button>
-          <div className="h-10 w-px bg-border"></div>
-          <button
-            onClick={handleSaveLayout}
-            className="touch-target touch-feedback px-8 py-3 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors font-semibold text-base"
-          >
-            <i className="fas fa-save mr-2"></i>
-            Save Layout
-          </button>
-        </div>
-      )}
+     
+{isEditingMainBoard && (
+  <div className="fixed bottom-10 left-10 right-10 bg-popover border-2 border-primary rounded-full shadow-2xl px-8 py-5 flex items-center justify-center gap-6 z-40">
+    {/* Cancel Button */}
+    <button
+      onClick={handleCancelLayoutEdit}
+      className="touch-target touch-feedback px-8 py-3 bg-muted text-muted-foreground rounded-full hover:bg-muted/80 transition-colors font-semibold text-base"
+    >
+      <i className="fas fa-times mr-2"></i>
+      Cancel
+    </button>
+
+    {/* Divider */}
+    <div className="h-10 w-px bg-border"></div>
+
+    {/* Customize Theme Button (Admins & Managers Only) */}
+    {["administrator", "manager"].includes(state.currentUser.role) && (
+      <>
+        <button
+          onClick={() => setOpenModal("theme")}
+          className="touch-target touch-feedback px-8 py-3 border-2 border-primary text-primary rounded-full hover:bg-primary hover:text-white transition-colors font-semibold text-base"
+        >
+          <i className="fas fa-palette mr-2"></i>
+          Customize Theme
+        </button>
+        <div className="h-10 w-px bg-border"></div>
+      </>
+    )}
+
+    {/* Save Button */}
+    <button
+      onClick={handleSaveLayout}
+      className="touch-target touch-feedback px-8 py-3 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors font-semibold text-base"
+    >
+      <i className="fas fa-save mr-2"></i>
+      Save Layout
+    </button>
+  </div>
+)}
 
       {/* Passcode Modal */}
       {openModal === "passcode" && state.pendingRoleChange && (
@@ -1287,6 +1514,11 @@ export default function IntegraOS() {
                   <i className="fas fa-tablet-alt text-primary"></i>
                   Device Settings
                 </h4>
+                {isAdmin && (
+  <div className="p-4 bg-card border border-border rounded-xl">
+    <LogoSettings />
+  </div>
+)}
                 <div className="space-y-3">
                   <div>
                     <label className="block text-sm font-semibold text-foreground mb-2">Device Name</label>
@@ -1392,149 +1624,330 @@ export default function IntegraOS() {
         </div>
       )}
 
+      {openModal === "theme" && (
+  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+    <div className="bg-white rounded-2xl shadow-lg p-6 w-[420px] space-y-4">
+      <h2 className="text-xl font-semibold text-gray-700">Customize Integra OS</h2>
+
+      <div className="space-y-3">
+        <label className="block">
+          Primary Color:
+          <input
+            type="color"
+            value={theme.primary}
+            onChange={(e) => setTheme({ ...theme, primary: e.target.value })}
+            className="ml-2"
+          />
+        </label>
+
+        <label className="block">
+          Accent Color:
+          <input
+            type="color"
+            value={theme.accent}
+            onChange={(e) => setTheme({ ...theme, accent: e.target.value })}
+            className="ml-2"
+          />
+        </label>
+
+        <label className="block">
+          Background Color:
+          <input
+            type="color"
+            value={theme.background}
+            onChange={(e) => setTheme({ ...theme, background: e.target.value })}
+            className="ml-2"
+          />
+        </label>
+
+        <label className="block">
+          Font Family:
+          <select
+            value={theme.font}
+            onChange={(e) => setTheme({ ...theme, font: e.target.value })}
+            className="mt-1 border rounded-md p-1"
+          >
+            <option value="Inter, sans-serif">Inter</option>
+            <option value="Poppins, sans-serif">Poppins</option>
+            <option value="Roboto, sans-serif">Roboto</option>
+          </select>
+        </label>
+
+        <label className="block">
+          Upload Logo:
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) {
+                const reader = new FileReader()
+                reader.onload = () =>
+                  setTheme({ ...theme, logo: reader.result as string })
+                reader.readAsDataURL(file)
+              }
+            }}
+            className="mt-1"
+          />
+        </label>
+      </div>
+
+      <div className="flex justify-end space-x-2 pt-4">
+        <button
+          onClick={() => setOpenModal(null)}
+          className="px-4 py-2 border rounded-lg text-gray-600 hover:bg-gray-50"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={() => setOpenModal(null)}
+          className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/80"
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+
+
       {/* App Store Modal - Enhanced with custom app creation */}
       {openModal === "app-store" && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-popover border border-border rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between p-6 border-b border-border sticky top-0 bg-popover z-10">
-              <div className="flex items-center gap-4">
-                <i className="fas fa-store text-primary text-2xl"></i>
-                <h3 className="text-2xl font-bold text-popover-foreground">App Store</h3>
-              </div>
-              <button
-                onClick={() => {
-                  setOpenModal(null)
-                  setShowCustomAppForm(null)
-                }}
-                className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              >
-                <i className="fas fa-times text-2xl"></i>
-              </button>
-            </div>
+  <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div className="bg-popover border border-border rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto">
+      <div className="flex items-center justify-between p-6 border-b border-border sticky top-0 bg-popover z-10">
+        <div className="flex items-center gap-4">
+          <i className="fas fa-store text-primary text-2xl"></i>
+          <h3 className="text-2xl font-bold text-popover-foreground">App Store</h3>
+        </div>
+        <button
+          onClick={() => {
+            setOpenModal(null)
+            setShowCustomAppForm(null)
+          }}
+          className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+        >
+          <i className="fas fa-times text-2xl"></i>
+        </button>
+      </div>
+            
 
             <div className="p-6">
-              {isAdmin && !showCustomAppForm && (
-                <div className="mb-6 flex gap-3">
-                  <button
-                    onClick={() => {
-                      setShowCustomAppForm("web")
-                      setCustomAppForm({ ...customAppForm, type: "app" })
-                    }}
-                    className="flex-1 py-3 px-4 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-semibold flex items-center justify-center gap-2"
-                  >
-                    <i className="fas fa-plus-circle"></i>
-                    Add Web Link App
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowCustomAppForm("local")
-                      setCustomAppForm({ ...customAppForm, type: "local" })
-                    }}
-                    className="flex-1 py-3 px-4 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors font-semibold flex items-center justify-center gap-2"
-                  >
-                    <i className="fas fa-desktop"></i>
-                    Add Local App
-                  </button>
-                </div>
-              )}
+  {isAdmin && !showCustomAppForm && (
+    <div className="mb-6 flex gap-3">
+      <button
+        onClick={() => {
+          setShowCustomAppForm("web")
+          setCustomAppForm({ ...customAppForm, type: "app" })
+        }}
+        className="flex-1 py-3 px-4 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-semibold flex items-center justify-center gap-2"
+      >
+        <i className="fas fa-plus-circle"></i>
+        Add Web Link App
+      </button>
+      <button
+        onClick={() => {
+          setShowCustomAppForm("local")
+          setCustomAppForm({ ...customAppForm, type: "local" })
+        }}
+        className="flex-1 py-3 px-4 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/90 transition-colors font-semibold flex items-center justify-center gap-2"
+      >
+        <i className="fas fa-desktop"></i>
+        Add Local App
+      </button>
+    </div>
+  )}
 
-              {showCustomAppForm && (
-                <div className="mb-6 p-6 bg-card border border-border rounded-xl">
-                  <h4 className="text-lg font-bold text-foreground mb-4 flex items-center gap-2">
-                    <i className={`fas ${showCustomAppForm === "web" ? "fa-link" : "fa-desktop"}`}></i>
-                    {showCustomAppForm === "web" ? "Create Web Link App" : "Create Local App"}
-                  </h4>
-                  <div className="space-y-4">
+  {showCustomAppForm && (
+  <div className="mb-6 p-6 bg-card border border-border rounded-xl">
+    <h4 className="text-lg font-bold text-foreground mb-4 flex items-center gap-2">
+      <i className={`fas ${showCustomAppForm === "web" ? "fa-link" : "fa-desktop"}`}></i>
+      {showCustomAppForm === "web" ? "Create Web Link App" : "Create Local App"}
+    </h4>
+    <div className="space-y-4">
+      <div>
+        <label className="block text-sm font-semibold text-foreground mb-2">
+          App Name <span className="text-destructive">*</span>
+        </label>
+        <input
+          type="text"
+          value={customAppForm.name}
+          onChange={(e) => setCustomAppForm({ ...customAppForm, name: e.target.value })}
+          placeholder="e.g., Company Portal"
+          className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+        />
+      </div>
                     <div>
-                      <label className="block text-sm font-semibold text-foreground mb-2">
-                        App Name <span className="text-destructive">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        value={customAppForm.name}
-                        onChange={(e) => setCustomAppForm({ ...customAppForm, name: e.target.value })}
-                        placeholder="e.g., Company Portal"
-                        className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-foreground mb-2">
-                        {showCustomAppForm === "web" ? "URL" : "Path/URL"} <span className="text-destructive">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        value={customAppForm.url}
-                        onChange={(e) => setCustomAppForm({ ...customAppForm, url: e.target.value })}
-                        placeholder={
-                          showCustomAppForm === "web"
-                            ? "https://example.com"
-                            : "http://192.168.1.100:8080 or C:\\Program Files\\App"
-                        }
-                        className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-foreground mb-2">Description</label>
-                      <textarea
-                        value={customAppForm.description}
-                        onChange={(e) => setCustomAppForm({ ...customAppForm, description: e.target.value })}
-                        placeholder="Brief description of the app"
-                        rows={2}
-                        className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-foreground mb-2">
-                        Icon (FontAwesome class)
-                      </label>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={customAppForm.icon}
-                          onChange={(e) => setCustomAppForm({ ...customAppForm, icon: e.target.value })}
-                          placeholder="fa-globe"
-                          className="flex-1 px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                        />
-                        <div className="w-12 h-12 bg-secondary rounded-lg flex items-center justify-center">
-                          <i className={`fas ${customAppForm.icon} ${state.config.iconColor} text-xl`}></i>
-                        </div>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Browse icons at{" "}
-                        <a
-                          href="https://fontawesome.com/icons"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-primary hover:underline"
-                        >
-                          fontawesome.com/icons
-                        </a>
-                      </p>
-                    </div>
-                    <div className="flex gap-3 pt-2">
-                      <button
-                        onClick={() => {
-                          setShowCustomAppForm(null)
-                          setCustomAppForm({
-                            name: "",
-                            url: "",
-                            icon: "fa-globe",
-                            description: "",
-                            type: "app",
-                          })
-                        }}
-                        className="flex-1 px-4 py-2 bg-muted text-muted-foreground rounded-lg hover:bg-muted/80 transition-colors font-semibold"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        onClick={handleCreateCustomApp}
-                        className="flex-1 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-semibold"
-                      >
-                        <i className="fas fa-check mr-2"></i>
-                        Create App
-                      </button>
-                    </div>
+  <label className="block text-sm font-semibold text-foreground mb-2">
+    {showCustomAppForm === "web" ? "URL" : "Path/URL"} <span className="text-destructive">*</span>
+  </label>
+  <input
+    type="text"
+    value={customAppForm.url}
+    onChange={(e) => setCustomAppForm({ ...customAppForm, url: e.target.value })}
+    placeholder={
+      showCustomAppForm === "web"
+        ? "https://example.com"
+        : "http://192.168.1.100:8080 or C:\\Program Files\\App"
+    }
+    className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+  />
+</div>
+<div>
+  <label className="block text-sm font-semibold text-foreground mb-2">Description</label>
+  <textarea
+    value={customAppForm.description}
+    onChange={(e) => setCustomAppForm({ ...customAppForm, description: e.target.value })}
+    placeholder="Brief description of the app"
+    rows={2}
+    className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+  />
+</div>
+
+<div>
+  <label className="block text-sm font-semibold text-foreground mb-2">
+    Icon Type
+  </label>
+  <div className="flex gap-3 mb-3">
+    <button
+      type="button"
+      onClick={() => setCustomAppForm({ ...customAppForm, iconType: "fontawesome" })}
+      className={`flex-1 px-4 py-2 rounded-lg font-semibold transition-colors ${
+        customAppForm.iconType === "fontawesome"
+          ? "bg-primary text-primary-foreground"
+          : "bg-muted text-muted-foreground hover:bg-muted/80"
+      }`}
+    >
+      <i className="fas fa-font mr-2"></i>
+      FontAwesome
+    </button>
+    <button
+      type="button"
+      onClick={() => setCustomAppForm({ ...customAppForm, iconType: "image" })}
+      className={`flex-1 px-4 py-2 rounded-lg font-semibold transition-colors ${
+        customAppForm.iconType === "image"
+          ? "bg-primary text-primary-foreground"
+          : "bg-muted text-muted-foreground hover:bg-muted/80"
+      }`}
+    >
+      <i className="fas fa-image mr-2"></i>
+      Custom Image
+    </button>
+  </div>
+  
+  {customAppForm.iconType === "fontawesome" ? (
+    <>
+      <label className="block text-sm font-semibold text-foreground mb-2">
+        Icon (FontAwesome class)
+      </label>
+      <div className="flex gap-2 mb-2">
+        <input
+        type="text"
+        value={customAppForm.icon}
+        onChange={(e) => setCustomAppForm({ ...customAppForm, icon: e.target.value })}
+        placeholder="fa-globe"
+        className="flex-1 px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+      />
+        <div className="w-12 h-12 bg-secondary rounded-lg flex items-center justify-center">
+        <i className={`fas ${customAppForm.icon} ${state.config.iconColor} text-xl`}></i>
+        </div>
+      </div>
+      <a
+        href="https://fontawesome.com/search?o=r&m=free"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-semibold"
+      >
+        <i className="fas fa-external-link-alt"></i>
+        Browse All Free Icons
+      </a>
+      <p className="text-xs text-muted-foreground mt-2">
+        Click the button above to browse thousands of icons, then copy the icon class (like "fa-globe") and paste it here
+      </p>
+    </>
+  ) : (
+    <>
+  <label className="block text-sm font-semibold text-foreground mb-2">
+    Upload Icon Image (PNG, JPG, SVG)
+  </label>
+  <div className="flex gap-2">
+    <label className="flex-1 cursor-pointer">
+      <div className="w-full px-4 py-3 bg-background border-2 border-dashed border-border rounded-lg text-center hover:border-primary transition-colors">
+        {customAppForm.iconImage ? (
+          <div className="flex items-center justify-center gap-2">
+            <i className="fas fa-check-circle text-primary"></i>
+            <span>Image uploaded</span>
+          </div>
+        ) : (
+              <div>
+  <i className="fas fa-cloud-upload-alt text-2xl mb-2 block text-muted-foreground"></i>
+  <span className="text-muted-foreground">Click to upload image</span>
+</div>
+        )}
+      </div>
+      <input
+        type="file"
+        accept="image/png,image/jpeg,image/jpg,image/svg+xml"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) {
+            const reader = new FileReader()
+            reader.onload = () => {
+              setCustomAppForm({
+                ...customAppForm,
+                iconImage: reader.result as string,
+              })
+            }
+            reader.readAsDataURL(file)
+          }
+        }}
+        className="hidden"
+      />
+    </label>
+    {customAppForm.iconImage && (
+      <div className="w-16 h-16 bg-secondary rounded-lg flex items-center justify-center overflow-hidden">
+        <img
+          src={customAppForm.iconImage}
+          alt="Icon preview"
+          className="w-12 h-12 object-contain"
+        />
+      </div>
+    )}
+  </div>
+      <p className="text-xs text-muted-foreground mt-2">
+        Upload a square image (recommended 256x256px or similar). PNG with transparency works best.
+      </p>
+    </>
+  )}
+</div>
+
+<div className="flex gap-3 pt-2">
+  <button
+    onClick={() => {
+      setShowCustomAppForm(null)
+      setCustomAppForm({
+        name: "",
+        url: "",
+        icon: "fa-globe",
+        iconType: "fontawesome",
+        iconImage: "",
+        description: "",
+        type: "app",
+      })
+    }}
+    className="flex-1 px-4 py-2 bg-muted text-muted-foreground rounded-lg hover:bg-muted/80 transition-colors font-semibold"
+  >
+    Cancel
+  </button>
+  <button
+    onClick={handleCreateCustomApp}
+    className="flex-1 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-semibold"
+  >
+    <i className="fas fa-check mr-2"></i>
+    Create App
+  </button>
+</div>
+
                   </div>
                 </div>
               )}
@@ -1559,25 +1972,48 @@ export default function IntegraOS() {
                           .map((app) => {
                             const inLayout = isEditingMainBoard && editingLayout.some((item) => item.id === app.id)
                             return (
-                              <div
-                                key={app.id}
-                                className={`p-4 bg-card border border-border rounded-lg transition-all ${
-                                  isEditingMainBoard && !inLayout
-                                    ? "cursor-pointer hover:shadow-lg hover:border-primary"
-                                    : inLayout
-                                      ? "opacity-50"
-                                      : ""
-                                }`}
-                              >
+                             <div
+  key={app.id}
+  className={`p-4 bg-card border border-border rounded-lg transition-all ${
+    isEditingMainBoard
+      ? inLayout
+        ? "cursor-pointer hover:shadow-lg hover:border-destructive opacity-75"
+        : "cursor-pointer hover:shadow-lg hover:border-primary"
+      : ""
+  }`}
+>
                                 <div className="flex items-start gap-4">
+  <div
+    onClick={() => {
+      if (!isEditingMainBoard) return
+      if (inLayout) {
+        handleRemoveFromLayout(app.id)
+      } else {
+        handleAddToLayout(app.id)
+      }
+    }}
+    className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center flex-shrink-0 overflow-hidden"
+  >
+    {app.customIcon ? (
+      <img
+        src={app.customIcon}
+        alt={app.name}
+        className="w-10 h-10 object-contain rounded-md"
+      />
+    ) : (
+      <i className={`fas ${app.icon || "fa-globe"} ${state.config.iconColor} text-xl`}></i>
+    )}
+  </div>
+
                                   <div
-                                    onClick={() => isEditingMainBoard && !inLayout && handleAddToLayout(app.id)}
-                                    className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center flex-shrink-0"
-                                  >
-                                    <i className={`fas ${app.icon} ${state.config.iconColor} text-xl`}></i>
-                                  </div>
-                                  <div
-                                    onClick={() => isEditingMainBoard && !inLayout && handleAddToLayout(app.id)}
+                                  onClick={() => {
+  if (!isEditingMainBoard) return
+  if (inLayout) {
+    handleRemoveFromLayout(app.id)
+  } else {
+    handleAddToLayout(app.id)
+  }
+}}
                                     className="flex-1"
                                   >
                                     <h4 className="font-semibold text-foreground mb-1 flex items-center gap-2">
@@ -1618,23 +2054,35 @@ export default function IntegraOS() {
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {state.allAvailableApps
-                      .filter((app) => {
-                        const roleToEdit = state.editingLayoutForRole || state.currentUser.role
-                        return !app.isCustom && app.roles.includes(roleToEdit)
-                      })
+                       .filter((app) => {
+  const roleToEdit = state.editingLayoutForRole || state.currentUser.role
+  // If Administrator is editing layouts, show ALL apps
+  if (isEditingMainBoard && state.currentUser.role === "administrator") {
+    return !app.isCustom
+  }
+  // Otherwise filter by role
+  return !app.isCustom && app.roles.includes(roleToEdit)
+})
                       .map((app) => {
                         const inLayout = isEditingMainBoard && editingLayout.some((item) => item.id === app.id)
                         return (
                           <div
                             key={app.id}
-                            onClick={() => isEditingMainBoard && !inLayout && handleAddToLayout(app.id)}
+                           onClick={() => {
+  if (!isEditingMainBoard) return
+  if (inLayout) {
+    handleRemoveFromLayout(app.id)
+  } else {
+    handleAddToLayout(app.id)
+  }
+}}
                             className={`p-4 bg-card border border-border rounded-lg transition-all ${
-                              isEditingMainBoard && !inLayout
-                                ? "cursor-pointer hover:shadow-lg hover:border-primary"
-                                : inLayout
-                                  ? "opacity-50"
-                                  : ""
-                            }`}
+  isEditingMainBoard
+    ? inLayout
+      ? "cursor-pointer hover:shadow-lg hover:border-destructive opacity-75"
+      : "cursor-pointer hover:shadow-lg hover:border-primary"
+    : ""
+}`}
                           >
                             <div className="flex items-start gap-4">
                               <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
@@ -1663,45 +2111,7 @@ export default function IntegraOS() {
         </div>
       )}
 
-      {/* App Modal */}
-      {openModal === "app" && selectedApp && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-popover border border-border rounded-2xl shadow-2xl w-11/12 h-5/6 flex flex-col">
-            <div className="flex items-center justify-between p-5 border-b border-border">
-              <div className="flex items-center gap-4">
-                <i className={`fas ${selectedApp.icon} ${state.config.iconColor} text-2xl`}></i>
-                <h3 className="text-xl font-bold text-popover-foreground">{selectedApp.name}</h3>
-              </div>
-              <button
-                onClick={() => setOpenModal(null)}
-                className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              >
-                <i className="fas fa-times text-2xl"></i>
-              </button>
-            </div>
-            <div className="p-2 flex-grow">
-              <iframe
-                src={selectedApp.url}
-                className="w-full h-full border-0 rounded-b-xl"
-                sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
-                allow="fullscreen"
-              ></iframe>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {openModal === "communication" && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-popover border border-border rounded-2xl shadow-2xl w-11/12 h-5/6 flex flex-col overflow-hidden">
-            <CommunicationApp
-              currentUser={state.currentUser.name}
-              deviceId={localStorage.getItem("integra_device_id") || ""}
-              onClose={() => setOpenModal(null)}
-            />
-          </div>
-        </div>
-      )}
+     
 
       {/* App Modal */}
       {openModal === "app" && selectedApp && (
@@ -2092,6 +2502,7 @@ export default function IntegraOS() {
                   setOpenModal(null)
                   setTrainingView("documents")
                 }}
+              
                 className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               >
                 <i className="fas fa-times text-2xl"></i>
@@ -2211,6 +2622,7 @@ export default function IntegraOS() {
 
               {trainingView === "employees" && (
                 <div className="space-y-6">
+                  {isAdmin ? (
                   <div className="p-6 bg-card border border-border rounded-xl">
                     <h4 className="text-lg font-bold text-foreground mb-4 flex items-center gap-2">
                       <i className="fas fa-user-plus text-primary"></i>
@@ -2280,8 +2692,64 @@ export default function IntegraOS() {
                           className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                         />
                       </div>
+                      <div className="col-span-2">
+                        <label className="block text-sm font-semibold text-foreground mb-2">
+                          Skills <span className="text-destructive">*</span>
+                        </label>
+                        <div className="relative">
+                          <div className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground min-h-[100px] max-h-[200px] overflow-y-auto">
+                            <div className="flex flex-wrap gap-2">
+                              {PREDEFINED_SKILLS.map((skill) => {
+                                const isSelected = editingEmployee
+                                  ? editingEmployee.skills?.includes(skill)
+                                  : newEmployeeForm.skills.includes(skill)
+                                
+                                return (
+                                  <button
+                                    key={skill}
+                                    type="button"
+                                    onClick={() => {
+                                      if (editingEmployee) {
+                                        const currentSkills = editingEmployee.skills || []
+                                        setEditingEmployee({
+                                          ...editingEmployee,
+                                          skills: isSelected
+                                            ? currentSkills.filter((s) => s !== skill)
+                                            : [...currentSkills, skill]
+                                        })
+                                      } else {
+                                        setNewEmployeeForm({
+                                          ...newEmployeeForm,
+                                          skills: isSelected
+                                            ? newEmployeeForm.skills.filter((s) => s !== skill)
+                                            : [...newEmployeeForm.skills, skill]
+                                        })
+                                      }
+                                    }}
+                                    className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
+                                      isSelected
+                                        ? "bg-primary text-primary-foreground"
+                                        : "bg-muted text-muted-foreground hover:bg-muted/80"
+                                    }`}
+                                  >
+                                    {skill}
+                                    {isSelected && <i className="fas fa-check ml-2"></i>}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Click skills to add/remove them for this employee
+                        </p>
+                      </div>
+                      
                     </div>
                     <div className="flex gap-3 mt-4">
+                      
+           
+                 
                       {editingEmployee && (
                         <button
                           onClick={() => setEditingEmployee(null)}
@@ -2298,7 +2766,15 @@ export default function IntegraOS() {
                         {editingEmployee ? "Update Employee" : "Add Employee"}
                       </button>
                     </div>
-                  </div>
+                               </div>
+                     ) : (
+      <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-700 dark:text-yellow-400">
+        <i className="fas fa-lock mr-2"></i>
+        Only administrators can add or edit employees
+      </div>
+      
+    )}
+              
 
                   <div>
                     <h4 className="text-lg font-bold text-foreground mb-4">All Employees ({employees.length})</h4>
@@ -2377,148 +2853,106 @@ export default function IntegraOS() {
                   </div>
                 </div>
               )}
+{trainingView === "matrix" && (
+  <div className="space-y-4">
+    <div className="flex items-center justify-between mb-4">
+      <h4 className="text-lg font-bold text-foreground">Skills Matrix</h4>
+      <div className="flex items-center gap-4 text-sm">
+        <div className="flex items-center gap-2">
+          <div className="w-4 h-4 bg-green-500 rounded"></div>
+          <span className="text-muted-foreground">Completed</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-4 h-4 bg-muted rounded"></div>
+          <span className="text-muted-foreground">Not Assigned</span>
+        </div>
+      </div>
+    </div>
 
-              {trainingView === "matrix" && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between mb-4">
-                    <h4 className="text-lg font-bold text-foreground">Skills Matrix</h4>
-                    <div className="flex items-center gap-4 text-sm">
-                      <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 bg-green-500 rounded"></div>
-                        <span className="text-muted-foreground">Completed</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 bg-yellow-500 rounded"></div>
-                        <span className="text-muted-foreground">Expiring Soon</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 bg-red-500 rounded"></div>
-                        <span className="text-muted-foreground">Expired</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 bg-muted rounded"></div>
-                        <span className="text-muted-foreground">Not Completed</span>
-                      </div>
-                    </div>
-                  </div>
+    {employees.length === 0 ? (
+      <div className="text-center py-8 text-muted-foreground bg-card border border-border rounded-lg">
+        <i className="fas fa-table text-4xl mb-3 block"></i>
+        <p>Add employees to view the skills matrix</p>
+      </div>
+    ) : (() => {
+        // Get all unique skills from all employees
+        const allAssignedSkills = Array.from(
+          new Set(employees.flatMap(emp => emp.skills || []))
+        ).sort()
 
-                  {employees.length === 0 || getAllTrainings().length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground bg-card border border-border rounded-lg">
-                      <i className="fas fa-table text-4xl mb-3 block"></i>
-                      <p>
-                        {employees.length === 0
-                          ? "Add employees to view the skills matrix"
-                          : "Add training documents or forms to view the skills matrix"}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full border-collapse">
-                        <thead>
-                          <tr className="bg-muted">
-                            <th className="border border-border p-3 text-left font-semibold text-foreground sticky left-0 bg-muted z-10">
-                              Employee
-                            </th>
-                            {getAllTrainings().map((training) => (
-                              <th
-                                key={training.id}
-                                className="border border-border p-3 text-left font-semibold text-foreground min-w-[150px]"
-                              >
-                                <div className="flex items-center gap-2">
-                                  <i
-                                    className={`fas ${training.type === "document" ? "fa-file-pdf text-destructive" : "fa-clipboard-list text-primary"}`}
-                                  ></i>
-                                  <span className="line-clamp-2">{training.title}</span>
-                                </div>
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {employees.map((employee) => (
-                            <tr key={employee.id} className="hover:bg-muted/50">
-                              <td className="border border-border p-3 font-semibold text-foreground sticky left-0 bg-popover">
-                                <div>
-                                  <div>{employee.name}</div>
-                                  <div className="text-xs text-muted-foreground">{employee.position}</div>
-                                </div>
-                              </td>
-                              {getAllTrainings().map((training) => {
-                                const record = getEmployeeTrainingStatus(employee.id, training.id)
-                                const isExpired = record?.expiryDate && new Date(record.expiryDate) < new Date()
-                                const isExpiringSoon =
-                                  record?.expiryDate &&
-                                  new Date(record.expiryDate) < new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) &&
-                                  !isExpired
-
-                                return (
-                                  <td
-                                    key={training.id}
-                                    className={`border border-border p-3 text-center ${
-                                      record
-                                        ? isExpired
-                                          ? "bg-red-500/20"
-                                          : isExpiringSoon
-                                            ? "bg-yellow-500/20"
-                                            : "bg-green-500/20"
-                                        : "bg-muted/30"
-                                    }`}
-                                  >
-                                    {record ? (
-                                      <div className="text-sm">
-                                        <div className="font-semibold text-foreground">
-                                          <i className="fas fa-check-circle text-green-600 mr-1"></i>
-                                          {new Date(record.completedDate).toLocaleDateString()}
-                                        </div>
-                                        {record.expiryDate && (
-                                          <div
-                                            className={`text-xs mt-1 ${isExpired ? "text-red-600 font-semibold" : isExpiringSoon ? "text-yellow-600 font-semibold" : "text-muted-foreground"}`}
-                                          >
-                                            Expires: {new Date(record.expiryDate).toLocaleDateString()}
-                                          </div>
-                                        )}
-                                        {record.score && (
-                                          <div className="text-xs text-muted-foreground mt-1">
-                                            Score: {record.score}%
-                                          </div>
-                                        )}
-                                        <button
-                                          onClick={() => handleDeleteTrainingRecord(record.id)}
-                                          className="mt-2 text-xs text-destructive hover:underline"
-                                        >
-                                          Remove
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      <button
-                                        onClick={() => {
-                                          setSelectedEmployeeForTraining(employee.id)
-                                          setNewTrainingRecordForm({
-                                            trainingId: training.id,
-                                            trainingType: training.type,
-                                            completedDate: new Date().toISOString().split("T")[0],
-                                            expiryDate: "",
-                                            score: "",
-                                            notes: "",
-                                          })
-                                        }}
-                                        className="text-muted-foreground hover:text-primary transition-colors"
-                                      >
-                                        <i className="fas fa-plus-circle text-xl"></i>
-                                      </button>
-                                    )}
-                                  </td>
-                                )
-                              })}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
+        if (allAssignedSkills.length === 0) {
+          return (
+            <div className="text-center py-8 text-muted-foreground bg-card border border-border rounded-lg">
+              <i className="fas fa-table text-4xl mb-3 block"></i>
+              <p>No skills assigned yet. Add skills to employees to see them here.</p>
             </div>
+          )
+        }
+
+        return (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="bg-muted">
+                  <th className="border border-border p-3 text-left font-semibold text-foreground sticky left-0 bg-muted z-10 min-w-[200px]">
+                    Employee
+                  </th>
+                  {allAssignedSkills.map((skill) => (
+                    <th
+                      key={skill}
+                      className="border border-border p-3 text-left font-semibold text-foreground min-w-[180px]"
+                    >
+                      <div className="flex items-center gap-2">
+                        <i className="fas fa-certificate text-primary"></i>
+                        <span>{skill}</span>
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {employees.map((employee) => (
+                  <tr key={employee.id} className="hover:bg-muted/50">
+                    <td className="border border-border p-3 font-semibold text-foreground sticky left-0 bg-popover">
+                      <div>
+                        <div>{employee.name}</div>
+                        <div className="text-xs text-muted-foreground">{employee.position}</div>
+                      </div>
+                    </td>
+                    {allAssignedSkills.map((skill) => {
+                      const hasSkill = employee.skills?.includes(skill)
+                      
+                      return (
+                        <td
+                          key={skill}
+                          className={`border border-border p-3 text-center ${
+                            hasSkill ? "bg-green-500/20" : "bg-muted/30"
+                          }`}
+                        >
+                          {hasSkill ? (
+                            <div className="text-sm">
+                              <i className="fas fa-check-circle text-green-600 text-2xl"></i>
+                            </div>
+                          ) : (
+                            <div className="text-muted-foreground">
+                              <i className="fas fa-minus text-xl"></i>
+                            </div>
+                          )}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      })()
+    }
+  </div>
+)}
+
+</div>
           </div>
         </div>
       )}
@@ -2680,3 +3114,5 @@ export default function IntegraOS() {
     </div>
   )
 }
+
+

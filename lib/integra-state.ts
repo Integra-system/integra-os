@@ -16,6 +16,7 @@ export interface App {
   modalId?: string
   hasGeminiFeature?: boolean
   isCustom?: boolean
+  customIcon?: string | null
 }
 
 export interface LayoutItem {
@@ -217,14 +218,7 @@ export function getDefaultState(): IntegraState {
       roles: ["administrator", "manager", "shop_floor"],
       type: "widget",
     },
-    {
-      id: "machine_status_widget",
-      name: "Machine Status",
-      icon: "fa-robot",
-      description: "Real-time operations from Fulcrum.",
-      roles: ["administrator", "manager", "shop_floor"],
-      type: "widget",
-    },
+    
   ]
 
   const generateDefaultLayout = (role: string): LayoutItem[] => {

@@ -17,6 +17,13 @@ interface HeaderProps {
   onOpenTimeClock: () => void
 }
 
+interface LogoConfig {
+  logoPath: string
+  width: number
+  height: number
+  alt: string
+}
+
 export function IntegraHeader({
   currentUser,
   users,
@@ -31,6 +38,12 @@ export function IntegraHeader({
   onOpenTimeClock,
 }: HeaderProps) {
   const [time, setTime] = useState("")
+  const [logoConfig, setLogoConfig] = useState<LogoConfig>({
+    logoPath: "/integra-logo.png",
+    width: 240,
+    height: 240,
+    alt: "Integra Systems"
+  })
 
   useEffect(() => {
     const updateClock = () => {
@@ -44,6 +57,14 @@ export function IntegraHeader({
     return () => clearInterval(interval)
   }, [])
 
+  useEffect(() => {
+    // Fetch logo config
+    fetch('/api/logo-settings')
+      .then(res => res.json())
+      .then(data => setLogoConfig(data))
+      .catch(err => console.error('Failed to load logo config:', err))
+  }, [])
+
   const handleRefresh = () => {
     window.location.reload()
   }
@@ -51,8 +72,13 @@ export function IntegraHeader({
   return (
     <header className="bg-card border-b border-border px-6 py-5 flex items-center justify-between flex-shrink-0 z-20 shadow-sm">
       <div className="flex items-center gap-4">
-        <Image src="/integra-logo.png" alt="Integra Systems" width={48} height={48} className="object-contain" />
-        <h1 className="font-bold text-xl lg:text-2xl text-foreground">Integra OS</h1>
+        <Image 
+          src={logoConfig.logoPath} 
+          alt={logoConfig.alt} 
+          width={logoConfig.width} 
+          height={logoConfig.height} 
+          className="object-contain" 
+        />
       </div>
       <div className="flex items-center gap-3 lg:gap-4 text-sm">
         <div className="font-semibold text-base lg:text-lg text-muted-foreground hidden sm:block">{time}</div>
@@ -63,13 +89,7 @@ export function IntegraHeader({
         >
           <i className="fas fa-rotate text-2xl w-6 h-6 flex items-center justify-center"></i>
         </button>
-        <button
-          onClick={handleRefresh}
-          className="touch-target touch-feedback p-3 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-          title="Refresh Page"
-        >
-          <i className="fas fa-sync-alt text-2xl w-6 h-6 flex items-center justify-center"></i>
-        </button>
+        
         <button
           onClick={onOpenTimeClock}
           className="touch-target touch-feedback p-3 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"

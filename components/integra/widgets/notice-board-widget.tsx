@@ -20,7 +20,8 @@ export function NoticeBoardWidget({
   const pinnedNotices = notices.filter((n) => n.pinned).slice(0, 4)
 
   return (
-    <div className="widget-container p-0 overflow-hidden h-full flex flex-col">
+    <div className="widget-container p-0 h-full min-h-0 flex flex-col overflow-hidden">
+
       <div className="flex items-center justify-between gap-2 p-4 bg-muted flex-shrink-0">
         <div className="flex items-center gap-2">
           <i className={`fas fa-thumbtack ${iconColor}`}></i>
@@ -39,7 +40,8 @@ export function NoticeBoardWidget({
           </button>
         )}
       </div>
-      <div className="bg-[#D2B48C] bg-[url('data:image/svg+xml,%3Csvg width=40 height=40 viewBox=0 0 40 40 xmlns=http://www.w3.org/2000/svg%3E%3Cg fill=%239C6E3C fillOpacity=0.2 fillRule=evenodd%3E%3Cpath d=M0 40L40 0H20L0 20M40 40V20L20 40/%3E%3C/g%3E%3C/svg%3E')] p-4 flex-1 grid grid-cols-2 gap-4 overflow-y-auto">
+      <div className="bg-[#D2B48C] bg-[url('data:image/svg+xml,%3Csvg width=40 height=40 viewBox=0 0 40 40 xmlns=http://www.w3.org/2000/svg%3E%3Cg fill=%239C6E3C fillOpacity=0.2 fillRule=evenodd%3E%3Cpath d=M0 40L40 0H20L0 20M40 40V20L20 40/%3E%3C/g%3E%3C/svg%3E')] p-4 flex-1 min-h-0 grid grid-cols-2 gap-4 overflow-y-auto">
+
         {pinnedNotices.length === 0 ? (
           <div className="col-span-2 flex items-center justify-center text-center text-muted-foreground p-4">
             <div>

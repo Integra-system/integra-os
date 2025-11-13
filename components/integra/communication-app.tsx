@@ -214,13 +214,23 @@ export function CommunicationApp({ currentUser, deviceId, onClose }: Communicati
       })
 
       localStreamRef.current = stream
+      console.log("[v0] [Comms] Stream tracks:", stream.getTracks().map(t => ({ kind: t.kind, enabled: t.enabled, readyState: t.readyState })))
+stream.getTracks().forEach(track => {
+  track.enabled = true
+  console.log("[v0] [Comms] Track enabled:", track.kind, track.enabled)
+})
 
       if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream
-        await localVideoRef.current.play()
-        console.log("[v0] [Comms] Local video playing")
-      }
-
+  localVideoRef.current.srcObject = stream
+  localVideoRef.current.muted = true
+  localVideoRef.current.playsInline = true
+  try {
+    await localVideoRef.current.play()
+    console.log("[v0] [Comms] Local video playing successfully")
+  } catch (e) {
+    console.error("[v0] [Comms] Error playing local video:", e)
+  }
+}
       setCallStatus("Setting up connection...")
 
       const pc = new RTCPeerConnection({
@@ -270,15 +280,18 @@ export function CommunicationApp({ currentUser, deviceId, onClose }: Communicati
           console.log("[v0] [Comms] ICE gathering complete")
         }
       }
-
-      pc.ontrack = (event) => {
-        console.log("[v0] [Comms] Received remote track:", event.track.kind)
-        if (remoteVideoRef.current && event.streams[0]) {
-          remoteVideoRef.current.srcObject = event.streams[0]
-          remoteVideoRef.current.play().catch((e) => console.error("[v0] [Comms] Error playing remote video:", e))
-          console.log("[v0] [Comms] Remote video set")
-        }
-      }
+pc.ontrack = (event) => {
+  console.log("[v0] [Comms] Received remote track:", event.track.kind, "enabled:", event.track.enabled)
+  if (remoteVideoRef.current && event.streams[0]) {
+    const remoteStream = event.streams[0]
+    console.log("[v0] [Comms] Remote stream tracks:", remoteStream.getTracks().map(t => t.kind))
+    remoteVideoRef.current.srcObject = remoteStream
+    remoteVideoRef.current.playsInline = true
+    remoteVideoRef.current.play()
+      .then(() => console.log("[v0] [Comms] Remote video playing successfully"))
+      .catch((e) => console.error("[v0] [Comms] Error playing remote video:", e))
+  }
+}
 
       // Add local stream tracks
       stream.getTracks().forEach((track) => {
@@ -371,17 +384,30 @@ export function CommunicationApp({ currentUser, deviceId, onClose }: Communicati
       console.log("[v0] [Comms] Accepting call from:", incomingCall.from)
 
       // Get media stream
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 1280, height: 720 },
-        audio: true,
-      })
+const stream = await navigator.mediaDevices.getUserMedia({
+  video: { width: 1280, height: 720 },
+  audio: true,
+})
 
-      localStreamRef.current = stream
+localStreamRef.current = stream
 
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream
-        await localVideoRef.current.play()
-      }
+// Ensure all tracks are enabled
+stream.getTracks().forEach(track => {
+  track.enabled = true
+  console.log("[v0] [Comms] Local track:", track.kind, "enabled:", track.enabled, "ready:", track.readyState)
+})
+
+if (localVideoRef.current) {
+  localVideoRef.current.srcObject = stream
+  localVideoRef.current.muted = true
+  localVideoRef.current.playsInline = true
+  try {
+    await localVideoRef.current.play()
+    console.log("[v0] [Comms] Local video playing successfully")
+  } catch (e) {
+    console.error("[v0] [Comms] Error playing local video:", e)
+  }
+}
 
       // Create peer connection
       const pc = new RTCPeerConnection({
@@ -422,15 +448,18 @@ export function CommunicationApp({ currentUser, deviceId, onClose }: Communicati
           })
         }
       }
-
-      pc.ontrack = (event) => {
-        console.log("[v0] [Comms] Received remote track:", event.track.kind)
-        if (remoteVideoRef.current && event.streams[0]) {
-          remoteVideoRef.current.srcObject = event.streams[0]
-          remoteVideoRef.current.play().catch((e) => console.error("[v0] [Comms] Error playing remote video:", e))
-        }
-      }
-
+pc.ontrack = (event) => {
+  console.log("[v0] [Comms] Received remote track:", event.track.kind, "enabled:", event.track.enabled)
+  if (remoteVideoRef.current && event.streams[0]) {
+    const remoteStream = event.streams[0]
+    console.log("[v0] [Comms] Remote stream tracks:", remoteStream.getTracks().map(t => t.kind))
+    remoteVideoRef.current.srcObject = remoteStream
+    remoteVideoRef.current.playsInline = true
+    remoteVideoRef.current.play()
+      .then(() => console.log("[v0] [Comms] Remote video playing successfully"))
+      .catch((e) => console.error("[v0] [Comms] Error playing remote video:", e))
+  }
+}
       // Add tracks
       stream.getTracks().forEach((track) => {
         console.log("[v0] [Comms] Adding track:", track.kind)
@@ -678,10 +707,10 @@ export function CommunicationApp({ currentUser, deviceId, onClose }: Communicati
                     )}
                   </div>
                 ) : isInCall ? (
-                  <div className="w-full h-full flex flex-col gap-4">
-                    <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="relative bg-black rounded-lg overflow-hidden min-h-[300px]">
-                        <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
+                 <div className="w-full h-full flex flex-col gap-4">
+  <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4" style={{ minHeight: '500px' }}>
+    <div className="relative bg-black rounded-lg overflow-hidden" style={{ minHeight: '500px' }}>
+                       <video ref={remoteVideoRef} autoPlay playsInline muted={false} className="w-full h-full object-cover" />
                         <div className="absolute bottom-4 left-4 bg-black/70 px-3 py-2 rounded-lg text-white">
                           <i className="fas fa-user mr-2"></i>
                           {selectedDevice.name}
@@ -702,8 +731,8 @@ export function CommunicationApp({ currentUser, deviceId, onClose }: Communicati
                           )}
                         </div>
                       </div>
-                      <div className="relative bg-black rounded-lg overflow-hidden min-h-[300px]">
-                        <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                      <div className="relative bg-black rounded-lg overflow-hidden h-full" style={{ minHeight: '500px' }}>
+  <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
                         <div className="absolute bottom-4 left-4 bg-black/70 px-3 py-2 rounded-lg text-white">
                           <i className="fas fa-user mr-2"></i>
                           You ({currentUser})
