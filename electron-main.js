@@ -46,13 +46,37 @@ function createDataDirectories() {
   }
 }
 
+
 function startNextServer() {
   return new Promise((resolve) => {
     console.log('Starting IntegraOS server...')
 
-    const serverPath = app.isPackaged
-      ? path.join(process.resourcesPath, 'app', 'server.js')
-      : path.join(__dirname, 'server.js')
+    let serverPath
+    if (app.isPackaged) {
+      const possiblePaths = [
+        path.join(process.resourcesPath, 'app', 'server.js'),
+        path.join(process.resourcesPath, 'server.js'),
+        path.join(__dirname, 'server.js'),
+        path.join(app.getAppPath(), 'server.js')
+      ]
+      
+      for (const p of possiblePaths) {
+        console.log('Checking: ' + p)
+        if (fs.existsSync(p)) {
+          serverPath = p
+          console.log('Found server at: ' + serverPath)
+          break
+        }
+      }
+      
+      if (!serverPath) {
+        console.error('ERROR: Could not find server.js')
+        resolve()
+        return
+      }
+    } else {
+      serverPath = path.join(__dirname, 'server.js')
+    }
 
     nextServer = spawn('node', [serverPath], {
       env: {
