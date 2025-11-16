@@ -138,6 +138,14 @@ function createWindow(config) {
 
   mainWindow.loadURL('http://localhost:' + PORT)
   mainWindow.setMenu(null)
+  // Grant geolocation permission for weather widget
+mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
+  if (permission === 'geolocation') {
+    callback(true) // Allow geolocation
+  } else {
+    callback(false)
+  }
+})
 
   // Handle external links - open in default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
