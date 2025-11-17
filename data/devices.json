@@ -40,5 +40,23 @@
     "deviceName": "Device-ZP5JTY",
     "registeredAt": "2025-11-12T23:24:12.676Z",
     "lastSeen": "2025-11-12T23:24:12.676Z"
+  },
+  {
+    "deviceId": "device_1763352160989_09igbza_5z7",
+    "deviceName": "Device-4O3298",
+    "registeredAt": "2025-11-17T04:02:41.220Z",
+    "lastSeen": "2025-11-17T04:02:41.220Z"
+  },
+  {
+    "deviceId": "device_1763410419384_uokwf7g_w2k",
+    "deviceName": "Device-A5BM9M",
+    "registeredAt": "2025-11-17T20:13:39.791Z",
+    "lastSeen": "2025-11-17T20:13:39.791Z"
+  },
+  {
+    "deviceId": "device_1763410456180_fj9qkzx_9nm",
+    "deviceName": "Device-AWQ5CF",
+    "registeredAt": "2025-11-17T20:14:16.094Z",
+    "lastSeen": "2025-11-17T20:14:16.094Z"
   }
 ]

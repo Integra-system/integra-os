@@ -186,8 +186,7 @@ export class ApiClient {
     try {
       const response = await fetch(`${this.baseUrl}/api/signaling?deviceId=${deviceId}`)
       if (!response.ok) throw new Error("Failed to get signaling messages")
-      const data = await response.json()
-      return data.messages || []
+      return await response.json()
     } catch (error) {
       console.error("[API] Error getting signaling messages:", error)
       return []
@@ -232,7 +231,8 @@ export class ApiClient {
 
   async getNotifications(deviceId: string, unreadOnly = false): Promise<any[]> {
     try {
-      const url = `${this.baseUrl}/api/notifications/${deviceId}${unreadOnly ? "?unreadOnly=true" : ""}`
+      const url = `${this.baseUrl}/api/notifications?deviceId=${deviceId}${unreadOnly ? "&unreadOnly=true" : ""}`
+      console.log("[v0] [API Client] Fetching notifications from:", url)
       const response = await fetch(url)
       if (!response.ok) throw new Error("Failed to get notifications")
       return await response.json()
@@ -244,8 +244,10 @@ export class ApiClient {
 
   async markNotificationAsRead(notificationId: string): Promise<boolean> {
     try {
-      const response = await fetch(`${this.baseUrl}/api/notifications/${notificationId}`, {
+      const response = await fetch(`${this.baseUrl}/api/notifications`, {
         method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notificationId }),
       })
       return response.ok
     } catch (error) {

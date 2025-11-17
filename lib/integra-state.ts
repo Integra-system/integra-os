@@ -179,7 +179,7 @@ export function getDefaultState(): IntegraState {
       id: "ofi_system",
       name: "OFI System",
       icon: "fa-lightbulb",
-      url: "https://v0-form-enhancement-and-email.vercel.app/",
+      url: "https://v0-ecrsystem.vercel.app/",
       description: "Opportunity for Improvement system.",
       roles: ["administrator", "manager", "shop_floor"],
       type: "app",

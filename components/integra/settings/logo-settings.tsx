@@ -54,6 +54,12 @@ export function LogoSettings() {
     try {
       const formData = new FormData(e.currentTarget)
       
+      // CRITICAL FIX: Explicitly set the current state values
+      // This ensures we're always sending the latest width/height
+      formData.set('width', config.width.toString())
+      formData.set('height', config.height.toString())
+      formData.set('alt', config.alt)
+      
       const res = await fetch('/api/logo-settings', {
         method: 'POST',
         body: formData

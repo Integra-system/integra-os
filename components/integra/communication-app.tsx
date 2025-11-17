@@ -25,8 +25,10 @@ export function CommunicationApp({ currentUser, deviceId, onClose }: Communicati
   const localVideoRef = useRef<HTMLVideoElement>(null)
   const remoteVideoRef = useRef<HTMLVideoElement>(null)
   const localStreamRef = useRef<MediaStream | null>(null)
+  const remoteStreamRef = useRef<MediaStream | null>(null)
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
   const iceCandidateQueueRef = useRef<any[]>([])
+
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -206,31 +208,49 @@ export function CommunicationApp({ currentUser, deviceId, onClose }: Communicati
         return
       }
 
-      // Get media stream first
       console.log("[v0] [Comms] Requesting media permissions...")
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 1280, height: 720 },
-        audio: true,
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
       })
 
       localStreamRef.current = stream
-      console.log("[v0] [Comms] Stream tracks:", stream.getTracks().map(t => ({ kind: t.kind, enabled: t.enabled, readyState: t.readyState })))
-stream.getTracks().forEach(track => {
-  track.enabled = true
-  console.log("[v0] [Comms] Track enabled:", track.kind, track.enabled)
-})
+      console.log("[v0] [Comms] Got local stream with tracks:", stream.getTracks().map(t => ({ 
+        kind: t.kind, 
+        enabled: t.enabled, 
+        readyState: t.readyState,
+        id: t.id 
+      })))
+      
+      stream.getTracks().forEach(track => {
+        track.enabled = true
+        console.log("[v0] [Comms] Enabled track:", track.kind, track.id)
+      })
 
+      await new Promise(resolve => setTimeout(resolve, 100))
+      
       if (localVideoRef.current) {
-  localVideoRef.current.srcObject = stream
-  localVideoRef.current.muted = true
-  localVideoRef.current.playsInline = true
-  try {
-    await localVideoRef.current.play()
-    console.log("[v0] [Comms] Local video playing successfully")
-  } catch (e) {
-    console.error("[v0] [Comms] Error playing local video:", e)
-  }
-}
+        console.log("[v0] [Comms] Setting local video srcObject")
+        localVideoRef.current.srcObject = stream
+        localVideoRef.current.muted = true
+        localVideoRef.current.playsInline = true
+        localVideoRef.current.autoplay = true
+        localVideoRef.current.volume = 0
+        
+        try {
+          await localVideoRef.current.play()
+          console.log("[v0] [Comms] Local video playing - videoWidth:", localVideoRef.current.videoWidth, "videoHeight:", localVideoRef.current.videoHeight)
+        } catch (e) {
+          console.error("[v0] [Comms] Error playing local video:", e)
+        }
+      } else {
+        console.error("[v0] [Comms] localVideoRef.current is null!")
+      }
+
       setCallStatus("Setting up connection...")
 
       const pc = new RTCPeerConnection({
@@ -245,6 +265,8 @@ stream.getTracks().forEach(track => {
 
       peerConnectionRef.current = pc
       iceCandidateQueueRef.current = []
+      remoteStreamRef.current = new MediaStream()
+      console.log("[v0] [Comms] Initialized empty remote stream")
 
       pc.onconnectionstatechange = () => {
         console.log("[v0] [Comms] Connection state:", pc.connectionState)
@@ -280,22 +302,65 @@ stream.getTracks().forEach(track => {
           console.log("[v0] [Comms] ICE gathering complete")
         }
       }
-pc.ontrack = (event) => {
-  console.log("[v0] [Comms] Received remote track:", event.track.kind, "enabled:", event.track.enabled)
-  if (remoteVideoRef.current && event.streams[0]) {
-    const remoteStream = event.streams[0]
-    console.log("[v0] [Comms] Remote stream tracks:", remoteStream.getTracks().map(t => t.kind))
-    remoteVideoRef.current.srcObject = remoteStream
-    remoteVideoRef.current.playsInline = true
-    remoteVideoRef.current.play()
-      .then(() => console.log("[v0] [Comms] Remote video playing successfully"))
-      .catch((e) => console.error("[v0] [Comms] Error playing remote video:", e))
-  }
-}
 
-      // Add local stream tracks
+      pc.ontrack = (event) => {
+        console.log("[v0] [Comms] *** RECEIVED REMOTE TRACK ***", {
+          kind: event.track.kind,
+          id: event.track.id,
+          enabled: event.track.enabled,
+          readyState: event.track.readyState,
+          hasStreams: event.streams.length > 0,
+          streamIds: event.streams.map(s => s.id)
+        })
+        
+        if (!remoteStreamRef.current) {
+          remoteStreamRef.current = new MediaStream()
+          console.log("[v0] [Comms] Created new remote stream in ontrack")
+        }
+        
+        const existingTrack = remoteStreamRef.current.getTracks().find(t => t.id === event.track.id)
+        if (!existingTrack) {
+          remoteStreamRef.current.addTrack(event.track)
+          console.log("[v0] [Comms] Added", event.track.kind, "track to remote stream. Total tracks:", remoteStreamRef.current.getTracks().length)
+          console.log("[v0] [Comms] Remote stream now has:", remoteStreamRef.current.getTracks().map(t => ({ kind: t.kind, id: t.id, enabled: t.enabled })))
+        } else {
+          console.log("[v0] [Comms] Track already exists in remote stream, skipping")
+        }
+        
+        if (remoteVideoRef.current && remoteStreamRef.current && remoteStreamRef.current.getTracks().length > 0) {
+          console.log("[v0] [Comms] Assigning remote stream to video element")
+          console.log("[v0] [Comms] Remote stream tracks:", remoteStreamRef.current.getTracks().map(t => ({ 
+            kind: t.kind, 
+            enabled: t.enabled, 
+            readyState: t.readyState 
+          })))
+          
+          remoteVideoRef.current.srcObject = null
+          remoteVideoRef.current.srcObject = remoteStreamRef.current
+          remoteVideoRef.current.playsInline = true
+          remoteVideoRef.current.autoplay = true
+          remoteVideoRef.current.muted = false
+          
+          remoteVideoRef.current.play()
+            .then(() => {
+              console.log("[v0] [Comms] ✅ Remote video playing successfully")
+              console.log("[v0] [Comms] Video element state:", {
+                hasStream: !!remoteVideoRef.current?.srcObject,
+                trackCount: (remoteVideoRef.current?.srcObject as MediaStream)?.getTracks().length || 0,
+                videoWidth: remoteVideoRef.current?.videoWidth,
+                videoHeight: remoteVideoRef.current?.videoHeight,
+                paused: remoteVideoRef.current?.paused,
+                muted: remoteVideoRef.current?.muted
+              })
+            })
+            .catch((e) => console.error("[v0] [Comms] ❌ Error playing remote video:", e))
+        } else {
+          console.warn("[v0] [Comms] Cannot assign remote stream - remoteVideoRef:", !!remoteVideoRef.current, "remoteStreamRef:", !!remoteStreamRef.current, "trackCount:", remoteStreamRef.current?.getTracks().length || 0)
+        }
+      }
+
       stream.getTracks().forEach((track) => {
-        console.log("[v0] [Comms] Adding track:", track.kind)
+        console.log("[v0] [Comms] Adding local track to peer connection:", track.kind, track.id)
         pc.addTrack(track, stream)
       })
 
@@ -361,6 +426,7 @@ pc.ontrack = (event) => {
 
     localStreamRef.current = null
     peerConnectionRef.current = null
+    remoteStreamRef.current = null
     iceCandidateQueueRef.current = []
     setIsInCall(false)
     setCallStatus("")
@@ -383,31 +449,40 @@ pc.ontrack = (event) => {
       setPermissionError(null)
       console.log("[v0] [Comms] Accepting call from:", incomingCall.from)
 
-      // Get media stream
-const stream = await navigator.mediaDevices.getUserMedia({
-  video: { width: 1280, height: 720 },
-  audio: true,
-})
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      })
 
-localStreamRef.current = stream
+      localStreamRef.current = stream
 
-// Ensure all tracks are enabled
-stream.getTracks().forEach(track => {
-  track.enabled = true
-  console.log("[v0] [Comms] Local track:", track.kind, "enabled:", track.enabled, "ready:", track.readyState)
-})
+      stream.getTracks().forEach(track => {
+        track.enabled = true
+        console.log("[v0] [Comms] Local track enabled:", track.kind, "id:", track.id, "ready:", track.readyState)
+      })
 
-if (localVideoRef.current) {
-  localVideoRef.current.srcObject = stream
-  localVideoRef.current.muted = true
-  localVideoRef.current.playsInline = true
-  try {
-    await localVideoRef.current.play()
-    console.log("[v0] [Comms] Local video playing successfully")
-  } catch (e) {
-    console.error("[v0] [Comms] Error playing local video:", e)
-  }
-}
+      await new Promise(resolve => setTimeout(resolve, 100))
+
+      if (localVideoRef.current) {
+        console.log("[v0] [Comms] Setting local video srcObject in accept call")
+        localVideoRef.current.srcObject = stream
+        localVideoRef.current.muted = true
+        localVideoRef.current.playsInline = true
+        localVideoRef.current.autoplay = true
+        localVideoRef.current.volume = 0
+        try {
+          await localVideoRef.current.play()
+          console.log("[v0] [Comms] Local video playing successfully - videoWidth:", localVideoRef.current.videoWidth)
+        } catch (e) {
+          console.error("[v0] [Comms] Error playing local video:", e)
+        }
+      } else {
+        console.error("[v0] [Comms] localVideoRef.current is null in accept call!")
+      }
 
       // Create peer connection
       const pc = new RTCPeerConnection({
@@ -422,6 +497,8 @@ if (localVideoRef.current) {
 
       peerConnectionRef.current = pc
       iceCandidateQueueRef.current = []
+      remoteStreamRef.current = new MediaStream()
+      console.log("[v0] [Comms] Initialized empty remote stream in accept call")
 
       pc.onconnectionstatechange = () => {
         console.log("[v0] [Comms] Connection state:", pc.connectionState)
@@ -448,21 +525,52 @@ if (localVideoRef.current) {
           })
         }
       }
-pc.ontrack = (event) => {
-  console.log("[v0] [Comms] Received remote track:", event.track.kind, "enabled:", event.track.enabled)
-  if (remoteVideoRef.current && event.streams[0]) {
-    const remoteStream = event.streams[0]
-    console.log("[v0] [Comms] Remote stream tracks:", remoteStream.getTracks().map(t => t.kind))
-    remoteVideoRef.current.srcObject = remoteStream
-    remoteVideoRef.current.playsInline = true
-    remoteVideoRef.current.play()
-      .then(() => console.log("[v0] [Comms] Remote video playing successfully"))
-      .catch((e) => console.error("[v0] [Comms] Error playing remote video:", e))
-  }
-}
-      // Add tracks
+
+      pc.ontrack = (event) => {
+        console.log("[v0] [Comms] *** RECEIVED REMOTE TRACK (ACCEPT) ***", {
+          kind: event.track.kind,
+          id: event.track.id,
+          enabled: event.track.enabled,
+          readyState: event.track.readyState,
+          hasStreams: event.streams.length > 0
+        })
+        
+        if (!remoteStreamRef.current) {
+          remoteStreamRef.current = new MediaStream()
+          console.log("[v0] [Comms] Created new remote stream in ontrack (accept)")
+        }
+        
+        const existingTrack = remoteStreamRef.current.getTracks().find(t => t.id === event.track.id)
+        if (!existingTrack) {
+          remoteStreamRef.current.addTrack(event.track)
+          console.log("[v0] [Comms] Added", event.track.kind, "track to remote stream. Total tracks:", remoteStreamRef.current.getTracks().length)
+        }
+        
+        if (remoteVideoRef.current && remoteStreamRef.current && remoteStreamRef.current.getTracks().length > 0) {
+          console.log("[v0] [Comms] Assigning remote stream to video element (accept)")
+          
+          remoteVideoRef.current.srcObject = null
+          remoteVideoRef.current.srcObject = remoteStreamRef.current
+          remoteVideoRef.current.playsInline = true
+          remoteVideoRef.current.autoplay = true
+          remoteVideoRef.current.muted = false
+          
+          remoteVideoRef.current.play()
+            .then(() => {
+              console.log("[v0] [Comms] ✅ Remote video playing successfully (accept)")
+              console.log("[v0] [Comms] Video state:", {
+                hasStream: !!remoteVideoRef.current?.srcObject,
+                trackCount: (remoteVideoRef.current?.srcObject as MediaStream)?.getTracks().length || 0,
+                videoWidth: remoteVideoRef.current?.videoWidth,
+                videoHeight: remoteVideoRef.current?.videoHeight
+              })
+            })
+            .catch((e) => console.error("[v0] [Comms] ❌ Error playing remote video (accept):", e))
+        }
+      }
+
       stream.getTracks().forEach((track) => {
-        console.log("[v0] [Comms] Adding track:", track.kind)
+        console.log("[v0] [Comms] Adding local track to peer connection:", track.kind, track.id)
         pc.addTrack(track, stream)
       })
 
@@ -707,10 +815,16 @@ pc.ontrack = (event) => {
                     )}
                   </div>
                 ) : isInCall ? (
-                 <div className="w-full h-full flex flex-col gap-4">
-  <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4" style={{ minHeight: '500px' }}>
-    <div className="relative bg-black rounded-lg overflow-hidden" style={{ minHeight: '500px' }}>
-                       <video ref={remoteVideoRef} autoPlay playsInline muted={false} className="w-full h-full object-cover" />
+                  <div className="w-full h-full flex flex-col gap-4 max-h-full overflow-hidden">
+                    <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 min-h-0">
+                      <div className="relative bg-black rounded-lg overflow-hidden h-full min-h-[300px]">
+                        <video 
+                          ref={remoteVideoRef} 
+                          autoPlay 
+                          playsInline 
+                          muted={false}
+                          className="w-full h-full object-cover" 
+                        />
                         <div className="absolute bottom-4 left-4 bg-black/70 px-3 py-2 rounded-lg text-white">
                           <i className="fas fa-user mr-2"></i>
                           {selectedDevice.name}
@@ -731,18 +845,24 @@ pc.ontrack = (event) => {
                           )}
                         </div>
                       </div>
-                      <div className="relative bg-black rounded-lg overflow-hidden h-full" style={{ minHeight: '500px' }}>
-  <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                      <div className="relative bg-black rounded-lg overflow-hidden h-full min-h-[300px]">
+                        <video 
+                          ref={localVideoRef} 
+                          autoPlay 
+                          playsInline 
+                          muted 
+                          className="w-full h-full object-cover" 
+                        />
                         <div className="absolute bottom-4 left-4 bg-black/70 px-3 py-2 rounded-lg text-white">
                           <i className="fas fa-user mr-2"></i>
                           You ({currentUser})
                         </div>
                       </div>
                     </div>
-                    <div className="flex justify-center gap-4 pb-4">
+                    <div className="flex justify-center items-center gap-4 py-4 bg-background">
                       <button
                         onClick={handleEndCall}
-                        className="px-8 py-4 bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 transition-colors text-lg font-semibold"
+                        className="px-8 py-4 bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 transition-colors text-lg font-semibold shadow-lg"
                       >
                         <i className="fas fa-phone-slash mr-2"></i>
                         End Call

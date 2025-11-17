@@ -25,10 +25,25 @@ export async function POST(request: NextRequest) {
 
     const configPath = path.join(process.cwd(), 'public', 'logo-config.json')
     
-    let logoPath = '/integra-logo.png'
-
-    // If a new file was uploaded, save it
-    if (file) {
+    // CRITICAL FIX: Read existing config first to preserve logoPath
+    let existingConfig = {
+      logoPath: '/integra-logo.png',
+      width: 240,
+      height: 240,
+      alt: 'Company Logo'
+    }
+    
+    try {
+      const existingData = await readFile(configPath, 'utf-8')
+      existingConfig = JSON.parse(existingData)
+    } catch {
+      // Config doesn't exist yet, use defaults
+    }
+    
+    let logoPath = existingConfig.logoPath // Start with existing logo path
+    
+    // If a new file was uploaded, save it and update path
+    if (file && file.size > 0) {
       const bytes = await file.arrayBuffer()
       const buffer = Buffer.from(bytes)
       
@@ -38,17 +53,17 @@ export async function POST(request: NextRequest) {
       await writeFile(filePath, buffer)
       logoPath = `/${fileName}`
     }
-
-    // Update config
+    
+    // Update config (preserves existing logoPath if no new file uploaded)
     const config = {
       logoPath,
       width: parseInt(width) || 240,
       height: parseInt(height) || 240,
       alt: alt || 'Company Logo'
     }
-
+    
     await writeFile(configPath, JSON.stringify(config, null, 2))
-
+    
     return NextResponse.json({ success: true, config })
   } catch (error) {
     console.error('Logo upload error:', error)

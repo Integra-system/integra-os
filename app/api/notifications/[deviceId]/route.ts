@@ -1,9 +1,4 @@
 import { NextResponse } from "next/server"
-import { promises as fs } from "fs"
-import path from "path"
-
-const DATA_DIR = path.join(process.cwd(), "data")
-const NOTIFICATIONS_FILE = path.join(DATA_DIR, "notifications.json")
 
 interface Notification {
   id: string
@@ -17,99 +12,90 @@ interface Notification {
   timestamp: number
 }
 
-async function ensureDataDir() {
+// In-memory storage
+let notifications: Notification[] = []
+
+// GET - Retrieve notifications for a device
+export async function GET(request: Request) {
   try {
-    await fs.mkdir(DATA_DIR, { recursive: true })
-  } catch (error) {}
-}
+    const url = new URL(request.url)
+    const deviceId = url.searchParams.get("deviceId")
+    const unreadOnly = url.searchParams.get("unreadOnly") === "true"
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ deviceId: string }> }
-) {
-  const { deviceId } = await params
-  
-  try {
-    const { searchParams } = new URL(request.url)
-    const unreadOnly = searchParams.get("unreadOnly") === "true"
+    console.log("[v0] [API] GET /api/notifications - deviceId:", deviceId, "unreadOnly:", unreadOnly)
 
-    await ensureDataDir()
-
-    let notifications: Notification[] = []
-    try {
-      const data = await fs.readFile(NOTIFICATIONS_FILE, "utf-8")
-      notifications = JSON.parse(data)
-    } catch (error) {
-      return NextResponse.json([])
+    if (!deviceId) {
+      return NextResponse.json({ error: "Device ID required" }, { status: 400 })
     }
 
-    let filtered = notifications.filter((n) => n.deviceId === deviceId)
+    // Filter notifications for this device
+    let deviceNotifications = notifications.filter((n) => n.deviceId === deviceId)
 
+    // Filter unread only if requested
     if (unreadOnly) {
-      filtered = filtered.filter((n) => !n.read)
+      deviceNotifications = deviceNotifications.filter((n) => !n.read)
     }
 
-    return NextResponse.json(filtered)
+    console.log("[v0] [API] Found notifications:", deviceNotifications.length)
+    return NextResponse.json(deviceNotifications)
   } catch (error) {
     console.error("[v0] [API] Error getting notifications:", error)
-    return NextResponse.json([])
+    return NextResponse.json({ error: "Failed to get notifications" }, { status: 500 })
   }
 }
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ deviceId: string }> }
-) {
-  const { deviceId: notificationId } = await params
-  
+// POST - Create new notification
+export async function POST(request: Request) {
   try {
-    await ensureDataDir()
+    const body = await request.json()
+    const { toDevice, fromDevice, type, title, message, data } = body
 
-    let notifications: Notification[] = []
-    try {
-      const data = await fs.readFile(NOTIFICATIONS_FILE, "utf-8")
-      notifications = JSON.parse(data)
-    } catch (error) {
-      return NextResponse.json({ success: false }, { status: 404 })
+    console.log("[v0] [API] POST /api/notifications - Creating notification")
+
+    const newNotification: Notification = {
+      id: `notif_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      deviceId: toDevice,
+      from_device: fromDevice,
+      type,
+      title,
+      message,
+      data,
+      read: false,
+      timestamp: Date.now(),
     }
 
-    notifications = notifications.map((n) =>
-      n.id === notificationId ? { ...n, read: true } : n
-    )
+    notifications.push(newNotification)
 
-    await fs.writeFile(NOTIFICATIONS_FILE, JSON.stringify(notifications, null, 2))
+    // Keep only last 500 notifications
+    if (notifications.length > 500) {
+      notifications = notifications.slice(-500)
+    }
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, notification: newNotification })
+  } catch (error) {
+    console.error("[v0] [API] Error creating notification:", error)
+    return NextResponse.json({ success: false, error: String(error) }, { status: 500 })
+  }
+}
+
+// PATCH - Mark notification as read
+export async function PATCH(request: Request) {
+  try {
+    const body = await request.json()
+    const { notificationId } = body
+
+    console.log("[v0] [API] PATCH /api/notifications - Marking as read:", notificationId)
+
+    // Find and mark as read
+    const notification = notifications.find((n) => n.id === notificationId)
+    if (notification) {
+      notification.read = true
+      return NextResponse.json({ success: true })
+    }
+
+    return NextResponse.json({ error: "Notification not found" }, { status: 404 })
   } catch (error) {
     console.error("[v0] [API] Error marking notification as read:", error)
-    return NextResponse.json({ success: false }, { status: 500 })
-  }
-}
-
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ deviceId: string }> }
-) {
-  const { deviceId: notificationId } = await params
-  
-  try {
-    await ensureDataDir()
-
-    let notifications: Notification[] = []
-    try {
-      const data = await fs.readFile(NOTIFICATIONS_FILE, "utf-8")
-      notifications = JSON.parse(data)
-    } catch (error) {
-      return NextResponse.json({ success: false }, { status: 404 })
-    }
-
-    notifications = notifications.filter((n) => n.id !== notificationId)
-
-    await fs.writeFile(NOTIFICATIONS_FILE, JSON.stringify(notifications, null, 2))
-
-    return NextResponse.json({ success: true })
-  } catch (error) {
-    console.error("[v0] [API] Error deleting notification:", error)
-    return NextResponse.json({ success: false }, { status: 500 })
+    return NextResponse.json({ success: false, error: String(error) }, { status: 500 })
   }
 }

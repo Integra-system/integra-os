@@ -197,36 +197,40 @@ useEffect(() => {
     }
   }, [openModal, serverConnected])
 
-  const loadFromServer = async () => {
-    const isConnected = await apiClient.healthCheck()
-    setServerConnected(isConnected)
+const loadFromServer = async () => {
+  const isConnected = await apiClient.healthCheck()
+  setServerConnected(isConnected)
 
-    if (isConnected) {
-      const serverState = await apiClient.getState()
-      if (serverState) {
-        setState({
-          ...serverState,
-          currentUser: serverState.users.shop_floor, // Default to shop floor user
-          editingLayoutForRole: null,
-          pendingRoleChange: null,
-        })
-        setLastSyncedTimestamp(serverState.lastModified || 0)
-      } else {
-        // No state on server, use default and save it
-        const initialState = getDefaultState()
-        initialState.currentUser = initialState.users.shop_floor
-        setState(initialState)
+  const lastUserRole = localStorage.getItem('integra_last_user_role') || 'shop_floor'
 
-        const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = initialState
-        await apiClient.saveState(syncedData)
-      }
+  if (isConnected) {
+    const serverState = await apiClient.getState()
+    if (serverState) {
+      const restoredUser = serverState.users[lastUserRole] || serverState.users.shop_floor
+      
+      setState({
+        ...serverState,
+        currentUser: restoredUser,
+        editingLayoutForRole: null,
+        pendingRoleChange: null,
+      })
+      setLastSyncedTimestamp(serverState.lastModified || 0)
     } else {
-      // Not connected to server, use default state
       const initialState = getDefaultState()
-      initialState.currentUser = initialState.users.shop_floor
+      const restoredUser = initialState.users[lastUserRole] || initialState.users.shop_floor
+      initialState.currentUser = restoredUser
       setState(initialState)
+
+      const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = initialState
+      await apiClient.saveState(syncedData)
     }
+  } else {
+    const initialState = getDefaultState()
+    const restoredUser = initialState.users[lastUserRole] || initialState.users.shop_floor
+    initialState.currentUser = restoredUser
+    setState(initialState)
   }
+}
 
   const handleFirstTimeSetup = async () => {
     if (!setupDeviceName.trim()) {
@@ -709,20 +713,22 @@ const layoutItems =
   }
 
   const handlePasscodeSubmit = () => {
-    if (!state.pendingRoleChange) return
+  if (!state.pendingRoleChange) return
 
-    const targetUser = state.users[state.pendingRoleChange]
-    if (passcodeInput === targetUser.passcode) {
-      setState({ ...state, currentUser: targetUser, pendingRoleChange: null, editingLayoutForRole: null })
-      setOpenModal(null)
-      setPasscodeInput("")
-      setPasscodeError("")
-      setIsEditingMainBoard(false)
-    } else {
-      setPasscodeError("Incorrect passcode. Please try again.")
-      setPasscodeInput("")
-    }
+  const targetUser = state.users[state.pendingRoleChange]
+  if (passcodeInput === targetUser.passcode) {
+    localStorage.setItem('integra_last_user_role', state.pendingRoleChange)
+    
+    setState({ ...state, currentUser: targetUser, pendingRoleChange: null, editingLayoutForRole: null })
+    setOpenModal(null)
+    setPasscodeInput("")
+    setPasscodeError("")
+    setIsEditingMainBoard(false)
+  } else {
+    setPasscodeError("Incorrect passcode. Please try again.")
+    setPasscodeInput("")
   }
+}
 
   const handlePasscodeCancel = () => {
     setState({ ...state, pendingRoleChange: null })
@@ -900,8 +906,17 @@ const handleMainBoardDrop = (targetIndex: number) => {
   if (draggedItemId === null) return
 
   // Choose which layout to modify
-  const currentLayout =
-    state.currentUser.role === "shop_floor" ? personalLayout : editingLayout
+  let currentLayout
+  
+  if (state.currentUser.role === "shop_floor") {
+    // If personal layout is empty, initialize from default shop_floor layout
+    currentLayout = personalLayout.length > 0 ? personalLayout : state.layouts.shop_floor
+  } else if (isEditingMainBoard) {
+    currentLayout = editingLayout
+  } else {
+    // NOT in edit mode - use the actual displayed layout
+    currentLayout = state.layouts[state.currentUser.role]
+  }
 
   const draggedIndex = currentLayout.findIndex((item) => item.id === draggedItemId)
   if (draggedIndex === -1) return
@@ -910,19 +925,27 @@ const handleMainBoardDrop = (targetIndex: number) => {
   const [draggedItem] = newLayout.splice(draggedIndex, 1)
   newLayout.splice(targetIndex, 0, draggedItem)
 
-  // Save the new layout to correct state + persist if shop-floor
+  // Save the new layout to correct state + persist
   if (state.currentUser.role === "shop_floor") {
     setPersonalLayout(newLayout)
-    localStorage.setItem("personalLayout", JSON.stringify(newLayout))
-  } else {
+    localStorage.setItem("integra_personal_layout", JSON.stringify(newLayout))
+  } else if (isEditingMainBoard) {
+    // In edit mode - save to editing layout
     setEditingLayout(newLayout)
+  } else {
+    // NOT in edit mode - save directly to state.layouts
+    setState({
+      ...state,
+      layouts: {
+        ...state.layouts,
+        [state.currentUser.role]: newLayout
+      }
+    })
   }
 
   setDraggedItemId(null)
   setDraggedOverIndex(null)
 }
-
-
 const handleMainBoardDragEnd = () => {
   setDraggedItemId(null)
   setDraggedOverIndex(null)
@@ -1093,212 +1116,190 @@ const handleAddToLayout = (appId: string) => {
   }
 
   const renderAppTile = (layoutItem: (typeof layoutItems)[0], index: number) => {
-    const app = state.allAvailableApps.find((a) => a.id === layoutItem.id)
-    if (!app) return null
+  const app = state.allAvailableApps.find((a) => a.id === layoutItem.id)
+  if (!app) return null
 
-    const colSpan = `col-span-${layoutItem.size.col}`
-    const rowSpan = `row-span-${layoutItem.size.row}`
-    const isDragging = draggedItemId === layoutItem.id
-    const isDraggedOver = draggedOverIndex === index
+  const colSpan = `col-span-${layoutItem.size.col}`
+  const rowSpan = `row-span-${layoutItem.size.row}`
+  const isDragging = draggedItemId === layoutItem.id
+  const isDraggedOver = draggedOverIndex === index
 
-    if (app.type === "widget") {
-      return (
-        <div
-          key={app.id}
-         draggable={isEditingMainBoard || state.currentUser.role === "shop_floor"}
-onDragStart={() =>
-  (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
-  handleMainBoardDragStart(layoutItem.id)
-}
-onDragOver={(e) =>
-  (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
-  handleMainBoardDragOver(e, index)
-}
-onDrop={() =>
-  (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
-  handleMainBoardDrop(index)
-}
-
-          onDragEnd={handleMainBoardDragEnd}
-          onTouchStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
-          className={`relative ${colSpan} ${rowSpan} rounded-2xl border ${state.config.tileColor} border-border overflow-hidden shadow-sm transition-all ${
-            isEditingMainBoard ? "cursor-move" : ""
-          } ${isDragging ? "opacity-50 scale-95" : ""} ${isDraggedOver ? "ring-4 ring-primary" : ""} ${
-            isEditingMainBoard ? "ring-2 ring-primary/30" : ""
-          }`}
-        >
-          {renderWidget(app)}
-          {isEditingMainBoard && (
-            <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleChangeSize(layoutItem.id, "col", -1)
-                  }}
-                  className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                  title="Decrease width"
-                >
-                  W-
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleChangeSize(layoutItem.id, "col", 1)
-                  }}
-                  className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                  title="Increase width"
-                >
-                  W+
-                </button>
-              </div>
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleChangeSize(layoutItem.id, "row", -1)
-                  }}
-                  className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                  title="Decrease height"
-                >
-                  H-
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleChangeSize(layoutItem.id, "row", 1)
-                  }}
-                  className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                  title="Increase height"
-                >
-                  H+
-                </button>
-              </div>
+  if (app.type === "widget") {
+    return (
+      <div
+        key={app.id}
+        draggable={true}
+        onDragStart={() => handleMainBoardDragStart(layoutItem.id)}
+        onDragOver={(e) => handleMainBoardDragOver(e, index)}
+        onDrop={() => handleMainBoardDrop(index)}
+        onDragEnd={handleMainBoardDragEnd}
+        onTouchStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
+        className={`relative ${colSpan} ${rowSpan} rounded-2xl border ${state.config.tileColor} border-border overflow-hidden shadow-sm transition-all ${
+          isEditingMainBoard ? "cursor-move" : "cursor-grab active:cursor-grabbing"
+        } ${isDragging ? "opacity-50 scale-95" : ""} ${isDraggedOver ? "ring-4 ring-primary" : ""} ${
+          isEditingMainBoard ? "ring-2 ring-primary/30" : ""
+        }`}
+      >
+        {renderWidget(app)}
+        {isEditingMainBoard && (
+          <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
+            <div className="flex flex-col gap-2">
               <button
                 onClick={(e) => {
                   e.stopPropagation()
-                  handleRemoveFromLayout(layoutItem.id)
+                  handleChangeSize(layoutItem.id, "col", -1)
                 }}
-                className="touch-target touch-feedback w-10 h-20 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground text-sm font-bold transition-colors"
-                title="Remove"
+                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+                title="Decrease width"
               >
-                <i className="fas fa-trash"></i>
+                W-
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleChangeSize(layoutItem.id, "col", 1)
+                }}
+                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+                title="Increase width"
+              >
+                W+
               </button>
             </div>
-          )}
-        </div>
-      )
-    }
-
-    return (
-      <div
-  key={app.id}
-  draggable={isEditingMainBoard || state.currentUser.role === "shop_floor"}
-  onDragStart={() =>
-    (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
-    handleMainBoardDragStart(layoutItem.id)
-  }
-  onDragOver={(e) =>
-    (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
-    handleMainBoardDragOver(e, index)
-  }
-  onDrop={() =>
-    (isEditingMainBoard || state.currentUser.role === "shop_floor") &&
-    handleMainBoardDrop(index)
-  }
-  onDragEnd={handleMainBoardDragEnd}
-  onTouchStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
-  onClick={() => handleAppClick(app)}
-
-  // 👇 this is the key — makes resize work visually
-  style={{
-    gridColumnEnd: `span ${layoutItem.size.col}`,
-    gridRowEnd: `span ${layoutItem.size.row}`,
-    transition: "all 0.3s ease",
-  }}
-
-  className={`touch-feedback relative rounded-2xl border ${state.config.tileColor} border-border
-    ${isEditingMainBoard ? "cursor-move" : "cursor-pointer"}
-    hover:shadow-xl hover:-translate-y-1 transition-all duration-300 shadow-sm
-    ${isDragging ? "opacity-50 scale-95" : ""}
-    ${isDraggedOver ? "ring-4 ring-primary" : ""}
-    ${isEditingMainBoard ? "ring-2 ring-primary/30" : ""}
-  `}
->
-  <div className="h-full p-4 flex flex-col items-center justify-center gap-3 text-center">
-  <div className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
-    {app.customIcon ? (
-      <img src={app.customIcon} alt={app.name} className="w-10 h-10 object-contain" />
-    ) : (
-      <i className={`fas ${app.icon || "fa-globe"} ${state.config.iconColor} text-2xl`}></i>
-    )}
-  </div>
-  <span className="font-semibold text-sm text-foreground leading-tight line-clamp-2 px-1">{app.name}</span>
-</div>
-
-  {isEditingMainBoard && (
-    <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
-      <div className="flex flex-col gap-2">
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            handleChangeSize(layoutItem.id, "col", -1);
-          }}
-          className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-          title="Decrease width"
-        >
-          W-
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            handleChangeSize(layoutItem.id, "col", 1);
-          }}
-          className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-          title="Increase width"
-        >
-          W+
-        </button>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleChangeSize(layoutItem.id, "row", -1)
+                }}
+                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+                title="Decrease height"
+              >
+                H-
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleChangeSize(layoutItem.id, "row", 1)
+                }}
+                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+                title="Increase height"
+              >
+                H+
+              </button>
+            </div>
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                handleRemoveFromLayout(layoutItem.id)
+              }}
+              className="touch-target touch-feedback w-10 h-20 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground text-sm font-bold transition-colors"
+              title="Remove"
+            >
+              <i className="fas fa-trash"></i>
+            </button>
+          </div>
+        )}
       </div>
-
-      <div className="flex flex-col gap-2">
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            handleChangeSize(layoutItem.id, "row", -1);
-          }}
-          className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-          title="Decrease height"
-        >
-          H-
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            handleChangeSize(layoutItem.id, "row", 1);
-          }}
-          className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-          title="Increase height"
-        >
-          H+
-        </button>
-      </div>
-
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          handleRemoveFromLayout(layoutItem.id);
-        }}
-        className="touch-target touch-feedback w-10 h-20 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground text-sm font-bold transition-colors"
-        title="Remove"
-      >
-        <i className="fas fa-trash"></i>
-      </button>
-    </div>
-  )}
-</div>
     )
   }
+
+  return (
+    <div
+      key={app.id}
+      draggable={true}
+      onDragStart={() => handleMainBoardDragStart(layoutItem.id)}
+      onDragOver={(e) => handleMainBoardDragOver(e, index)}
+      onDrop={() => handleMainBoardDrop(index)}
+      onDragEnd={handleMainBoardDragEnd}
+      onTouchStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
+      onClick={() => handleAppClick(app)}
+      style={{
+        gridColumnEnd: `span ${layoutItem.size.col}`,
+        gridRowEnd: `span ${layoutItem.size.row}`,
+        transition: "all 0.3s ease",
+      }}
+      className={`touch-feedback relative rounded-2xl border ${state.config.tileColor} border-border
+        ${isEditingMainBoard ? "cursor-move" : "cursor-grab active:cursor-grabbing"}
+        hover:shadow-xl hover:-translate-y-1 transition-all duration-300 shadow-sm
+        ${isDragging ? "opacity-50 scale-95" : ""}
+        ${isDraggedOver ? "ring-4 ring-primary" : ""}
+        ${isEditingMainBoard ? "ring-2 ring-primary/30" : ""}
+      `}
+    >
+      <div className="h-full p-4 flex flex-col items-center justify-center gap-3 text-center">
+        <div className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+          {app.customIcon ? (
+            <img src={app.customIcon} alt={app.name} className="w-10 h-10 object-contain" />
+          ) : (
+            <i className={`fas ${app.icon || "fa-globe"} ${state.config.iconColor} text-2xl`}></i>
+          )}
+        </div>
+        <span className="font-semibold text-sm text-foreground leading-tight line-clamp-2 px-1">{app.name}</span>
+      </div>
+
+      {isEditingMainBoard && (
+        <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleChangeSize(layoutItem.id, "col", -1);
+              }}
+              className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+              title="Decrease width"
+            >
+              W-
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleChangeSize(layoutItem.id, "col", 1);
+              }}
+              className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+              title="Increase width"
+            >
+              W+
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleChangeSize(layoutItem.id, "row", -1);
+              }}
+              className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+              title="Decrease height"
+            >
+              H-
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleChangeSize(layoutItem.id, "row", 1);
+              }}
+              className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
+              title="Increase height"
+            >
+              H+
+            </button>
+          </div>
+
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              handleRemoveFromLayout(layoutItem.id);
+            }}
+            className="touch-target touch-feedback w-10 h-20 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground text-sm font-bold transition-colors"
+            title="Remove"
+          >
+            <i className="fas fa-trash"></i>
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
   return (
     <div
       className={`${state.config.backgroundColor} h-screen overflow-hidden flex flex-col ${
@@ -1324,6 +1325,7 @@ onDrop={() =>
         announcements={state.announcements}
         onEdit={() => setOpenModal("announcements")}
         canManage={canManage}
+         headerColor={theme.headerColor}
       />
 
       <main className="flex-grow p-8 sm:p-10 lg:p-14 overflow-y-auto">
@@ -1624,7 +1626,7 @@ onDrop={() =>
         </div>
       )}
 
-      {openModal === "theme" && (
+     {openModal === "theme" && (
   <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
     <div className="bg-white rounded-2xl shadow-lg p-6 w-[420px] space-y-4">
       <h2 className="text-xl font-semibold text-gray-700">Customize Integra OS</h2>
@@ -1641,11 +1643,11 @@ onDrop={() =>
         </label>
 
         <label className="block">
-          Accent Color:
+          Header/Announcement Bar Color:
           <input
             type="color"
-            value={theme.accent}
-            onChange={(e) => setTheme({ ...theme, accent: e.target.value })}
+            value={theme.headerColor || '#0891b2'}
+            onChange={(e) => setTheme({ ...theme, headerColor: e.target.value })}
             className="ml-2"
           />
         </label>
@@ -1671,24 +1673,6 @@ onDrop={() =>
             <option value="Poppins, sans-serif">Poppins</option>
             <option value="Roboto, sans-serif">Roboto</option>
           </select>
-        </label>
-
-        <label className="block">
-          Upload Logo:
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) {
-                const reader = new FileReader()
-                reader.onload = () =>
-                  setTheme({ ...theme, logo: reader.result as string })
-                reader.readAsDataURL(file)
-              }
-            }}
-            className="mt-1"
-          />
         </label>
       </div>
 
