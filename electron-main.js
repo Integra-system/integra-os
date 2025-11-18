@@ -23,13 +23,14 @@ function loadConfig() {
   
   return {
     device: {
-      name: 'Kiosk-1',
-      location: 'Not configured'
+      name: 'IntegraOS-Server',
+      location: 'Main Office'
     },
     license: {
       key: 'TRIAL'
     },
-    kioskMode: true
+    kioskMode: false,
+    serverMode: true
   }
 }
 
@@ -46,6 +47,17 @@ function createDataDirectories() {
   }
 }
 
+function getLocalIPAddress() {
+  const nets = require('os').networkInterfaces()
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name]) {
+      if (net.family === 'IPv4' && !net.internal) {
+        return net.address
+      }
+    }
+  }
+  return 'localhost'
+}
 
 function startNextServer() {
   return new Promise((resolve) => {
@@ -115,79 +127,119 @@ function startNextServer() {
 }
 
 function createWindow(config) {
-  console.log('Creating window...')
-  console.log('Device: ' + config.device.name)
-  console.log('Location: ' + config.device.location)
-  console.log('Kiosk Mode: ' + config.kioskMode)
-
+  console.log('Creating server window...')
+  
+  const localIP = getLocalIPAddress()
+  
   mainWindow = new BrowserWindow({
-    title: 'IntegraOS - ' + config.device.name,
-    width: 1920,
-    height: 1080,
-    fullscreen: true,
-    kiosk: config.kioskMode,
-    frame: !config.kioskMode,
+    title: 'IntegraOS Server',
+    width: 600,
+    height: 400,
+    resizable: false,
+    frame: true,
     autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-       webSecurity: false, //
       preload: path.join(__dirname, 'preload.js')
     },
     icon: path.join(__dirname, 'public', 'favicon.ico')
   })
 
-  mainWindow.loadURL('http://localhost:' + PORT)
+  // Create a simple status page
+  const statusHTML = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+          padding: 40px;
+          text-align: center;
+          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+          color: white;
+          margin: 0;
+          height: 100vh;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          align-items: center;
+        }
+        h1 { margin-bottom: 10px; font-size: 28px; }
+        .status { 
+          background: rgba(255,255,255,0.2); 
+          padding: 20px; 
+          border-radius: 10px;
+          margin: 20px 0;
+          backdrop-filter: blur(10px);
+        }
+        .ip { 
+          font-size: 24px; 
+          font-weight: bold; 
+          color: #fff;
+          text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        .info { 
+          font-size: 14px; 
+          opacity: 0.9; 
+          margin-top: 10px;
+        }
+        .button {
+          background: white;
+          color: #667eea;
+          border: none;
+          padding: 12px 30px;
+          border-radius: 6px;
+          font-size: 16px;
+          font-weight: 600;
+          cursor: pointer;
+          margin-top: 20px;
+          transition: transform 0.2s;
+        }
+        .button:hover {
+          transform: scale(1.05);
+        }
+      </style>
+    </head>
+    <body>
+      <h1>✅ IntegraOS Server Running</h1>
+      <div class="status">
+        <p>Server is active at:</p>
+        <div class="ip">https://${localIP}:${PORT}</div>
+        <p class="info">Use this address to connect kiosks</p>
+      </div>
+      <button class="button" onclick="window.location.href='http://localhost:${PORT}'">Open Admin Panel</button>
+      <p class="info" style="margin-top: 30px;">Keep this window open while kiosks are in use</p>
+    </body>
+    </html>
+  `
+
+  mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(statusHTML))
   mainWindow.setMenu(null)
-  // Grant geolocation permission for weather widget
-mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
-  if (permission === 'geolocation') {
-    callback(true) // Allow geolocation
-  } else {
-    callback(false)
-  }
-})
 
-  // Handle external links - open in default browser
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('http://localhost:' + PORT) || url.startsWith('http://127.0.0.1:' + PORT)) {
-      return { action: 'allow' }
-    }
-    shell.openExternal(url)
-    return { action: 'deny' }
-  })
-
-  // Also handle navigation to external sites
+  // Handle "Open Admin Panel" button click
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('http://localhost:' + PORT) && !url.startsWith('http://127.0.0.1:' + PORT)) {
+    if (url.includes('localhost:' + PORT)) {
       event.preventDefault()
       shell.openExternal(url)
     }
   })
 
-  if (app.isPackaged) {
-    mainWindow.webContents.on('devtools-opened', () => {
-      mainWindow.webContents.closeDevTools()
-    })
-  }
-
   mainWindow.on('close', (event) => {
-    if (config.kioskMode) {
-      const response = dialog.showMessageBoxSync({
-        type: 'warning',
-        buttons: ['Cancel', 'Exit'],
-        title: 'Exit IntegraOS',
-        message: 'Are you sure you want to exit?',
-        defaultId: 0
-      })
-      
-      if (response === 0) {
-        event.preventDefault()
-      }
+    const response = dialog.showMessageBoxSync({
+      type: 'warning',
+      buttons: ['Cancel', 'Exit'],
+      title: 'Exit IntegraOS Server',
+      message: 'Shutting down the server will disconnect all kiosks.\n\nAre you sure you want to exit?',
+      defaultId: 0
+    })
+    
+    if (response === 0) {
+      event.preventDefault()
     }
   })
 
-  console.log('Window created')
+  console.log('Server window created')
 }
 
 function createTray() {
@@ -197,7 +249,23 @@ function createTray() {
     tray = new Tray(iconPath)
     
     const contextMenu = Menu.buildFromTemplate([
-      { label: 'IntegraOS', enabled: false },
+      { label: 'IntegraOS Server', enabled: false },
+      { type: 'separator' },
+      {
+        label: 'Open Admin Panel',
+        click: () => {
+          const localIP = getLocalIPAddress()
+          shell.openExternal(`http://${localIP}:${PORT}`)
+        }
+      },
+      {
+        label: 'Show Window',
+        click: () => {
+          if (mainWindow) {
+            mainWindow.show()
+          }
+        }
+      },
       { type: 'separator' },
       {
         label: 'Restart',
@@ -212,13 +280,13 @@ function createTray() {
       }
     ])
     
-    tray.setToolTip('IntegraOS')
+    tray.setToolTip('IntegraOS Server')
     tray.setContextMenu(contextMenu)
   }
 }
 
 app.whenReady().then(async () => {
-  console.log('IntegraOS Starting...')
+  console.log('IntegraOS Server Starting...')
   console.log('Version: ' + app.getVersion())
   console.log('User Data: ' + app.getPath('userData'))
 
@@ -229,23 +297,28 @@ app.whenReady().then(async () => {
     await startNextServer()
     await new Promise(resolve => setTimeout(resolve, 2000))
     createWindow(config)
-    console.log('IntegraOS started successfully!')
+    console.log('IntegraOS Server started successfully!')
   } catch (error) {
     console.error('Startup failed:', error)
     dialog.showErrorBox(
       'Startup Error',
-      'IntegraOS failed to start:\n\n' + error.message
+      'IntegraOS Server failed to start:\n\n' + error.message
     )
     app.quit()
   }
 })
 
 app.on('window-all-closed', () => {
+  // Server should keep running even if window is closed
+  // Comment out the quit to keep server running in background
+  // app.quit()
+})
+
+app.on('before-quit', () => {
   if (nextServer) {
     console.log('Stopping server...')
     nextServer.kill()
   }
-  app.quit()
 })
 
 app.on('activate', () => {

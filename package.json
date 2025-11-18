@@ -9,7 +9,11 @@
     "lint": "eslint .",
     "start": "next start",
     "electron": "electron .",
-    "package": "npm run build && electron-builder --win"
+    "clean": "rm -rf .next dist",
+    "package": "npm run build && electron-builder --win",
+    "package:server": "npm run build && electron-builder --config electron-builder-server.json",
+    "package:kiosk": "electron-builder --config electron-builder-kiosk.json",
+    "package:both": "npm run clean && npm run package:server && npm run package:kiosk"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -100,7 +104,9 @@
       "package.json"
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "icon": "public/favicon.ico"
     },
     "nsis": {

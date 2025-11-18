@@ -196,13 +196,6 @@
         }
       },
       {
-        "id": "purchasing",
-        "size": {
-          "col": 1,
-          "row": 1
-        }
-      },
-      {
         "id": "training",
         "size": {
           "col": 1,
@@ -211,6 +204,13 @@
       },
       {
         "id": "ecr_system",
+        "size": {
+          "col": 1,
+          "row": 1
+        }
+      },
+      {
+        "id": "purchasing",
         "size": {
           "col": 1,
           "row": 1
@@ -678,6 +678,6 @@
       }
     ]
   },
-  "lastModified": 1763418733728,
-  "modifiedBy": "device_1763410456180_fj9qkzx_9nm"
+  "lastModified": 1763437157981,
+  "modifiedBy": "device_1763435053246_x09a40s_3lf"
 }
