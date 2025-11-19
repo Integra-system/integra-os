@@ -48,7 +48,7 @@ const { parse } = require('url');
 const next = require('next');
 
 const dev = false;
-const hostname = 'localhost';
+const hostname = '0.0.0.0';
 const port = 3001;
 const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();

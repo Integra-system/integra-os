@@ -3,7 +3,7 @@ const { parse } = require('url')
 const next = require('next')
 
 const dev = false
-const hostname = 'localhost'
+const hostname = '0.0.0.0'
 const port = parseInt(process.env.PORT || '3443', 10)
 
 console.log('Initializing Next.js...')
