@@ -36,7 +36,7 @@ export function WeatherWidget({ iconColor }: WeatherWidgetProps) {
           const { latitude, longitude } = position.coords
           
           // Fetch weather data
-          const API_KEY = process.env.NEXT_PUBLIC_WEATHER_API_KEY
+          const API_KEY = process.env.NEXT_PUBLIC_WEATHER_API_KEY || '286891a4ffddf516e46c0db1d8e3221a'
           const response = await fetch(
             `https://api.openweathermap.org/data/2.5/weather?lat=${latitude}&lon=${longitude}&units=metric&appid=${API_KEY}`
           )

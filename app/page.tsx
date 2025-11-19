@@ -1140,9 +1140,13 @@ const handleAddToLayout = (appId: string) => {
           isEditingMainBoard ? "ring-2 ring-primary/30" : ""
         }`}
       >
-        {renderWidget(app)}
-        {isEditingMainBoard && (
-          <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
+      {renderWidget(app)}
+{isEditingMainBoard && (
+  <>
+    <div className="absolute top-3 left-3 bg-popover/95 backdrop-blur-sm rounded-lg px-3 py-2 shadow-lg border border-border">
+      <span className="text-sm font-semibold text-foreground">{app.name}</span>
+    </div>
+    <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
             <div className="flex flex-col gap-2">
               <button
                 onClick={(e) => {
@@ -1198,6 +1202,7 @@ const handleAddToLayout = (appId: string) => {
               <i className="fas fa-trash"></i>
             </button>
           </div>
+           </>
         )}
       </div>
     )

@@ -203,14 +203,14 @@
         }
       },
       {
-        "id": "ecr_system",
+        "id": "purchasing",
         "size": {
           "col": 1,
           "row": 1
         }
       },
       {
-        "id": "purchasing",
+        "id": "ecr_system",
         "size": {
           "col": 1,
           "row": 1
@@ -268,14 +268,14 @@
         }
       },
       {
-        "id": "job_movements",
+        "id": "job_tracking",
         "size": {
           "col": 1,
           "row": 1
         }
       },
       {
-        "id": "job_tracking",
+        "id": "job_movements",
         "size": {
           "col": 1,
           "row": 1
@@ -678,6 +678,6 @@
       }
     ]
   },
-  "lastModified": 1763437157981,
-  "modifiedBy": "device_1763435053246_x09a40s_3lf"
+  "lastModified": 1763593836352,
+  "modifiedBy": "device_1763352160989_09igbza_5z7"
 }
