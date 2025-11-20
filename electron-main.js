@@ -208,7 +208,7 @@ function createWindow(config) {
         <div class="ip">https://${localIP}:${PORT}</div>
         <p class="info">Use this address to connect kiosks</p>
       </div>
-      <button class="button" onclick="window.location.href='http://localhost:${PORT}'">Open Admin Panel</button>
+      <button class="button" onclick="window.location.href='https://${localIP}:${PORT}'">Open Admin Panel</button>
       <p class="info" style="margin-top: 30px;">Keep this window open while kiosks are in use</p>
     </body>
     </html>
@@ -255,7 +255,7 @@ function createTray() {
         label: 'Open Admin Panel',
         click: () => {
           const localIP = getLocalIPAddress()
-          shell.openExternal(`http://${localIP}:${PORT}`)
+          shell.openExternal(`https://${localIP}:${PORT}`)
         }
       },
       {

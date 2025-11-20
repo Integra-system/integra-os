@@ -94,6 +94,7 @@
   "build": {
     "appId": "com.integrasystems.os",
     "productName": "IntegraOS",
+    "asar" : false,
     "files": [
       ".next/**/*",
       "public/**/*",

@@ -647,7 +647,7 @@ if (!fs.existsSync(keyPath) || !fs.existsSync(certFilePath)) {
   const { execSync } = require("child_process")
   try {
     execSync(
-      `openssl req -x509 -newkey rsa:4096 -keyout "${keyPath}" -out "${certFilePath}" -days 365 -nodes -subj "/CN=localhost"`,
+      `openssl req -x509 -newkey rsa:4096 -keyout "${keyPath}" -out "${certFilePath}" -days 365 -nodes -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.8.0.194"`
       { stdio: "inherit" },
     )
     console.log("[Integra Server] SSL certificates generated successfully")
