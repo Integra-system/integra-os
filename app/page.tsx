@@ -17,6 +17,8 @@ import { LogoSettings } from "@/components/integra/settings/logo-settings"
 
 
 
+
+
 export default function IntegraOS() {
   const [isFirstTimeSetup, setIsFirstTimeSetup] = useState(false)
   const [setupServerUrl, setSetupServerUrl] = useState("")
@@ -231,6 +233,37 @@ const loadFromServer = async () => {
     setState(initialState)
   }
 }
+
+const [deviceNameDraft, setDeviceNameDraft] = useState(
+  () => localStorage.getItem("integra_device_name") || ""
+)
+
+// DO NOT redeclare isAdmin if you already have it.
+// Just keep your existing:
+// const isAdmin = state.currentUser?.role === "administrator"
+
+const handleSaveDeviceName = async () => {
+  const trimmed = deviceNameDraft.trim()
+  if (!trimmed) return
+
+  const deviceId = localStorage.getItem("integra_device_id")
+  if (!deviceId) {
+    console.warn("[v0] No deviceId when trying to save device name")
+    return
+  }
+
+  // Update local storage
+  localStorage.setItem("integra_device_name", trimmed)
+
+  // Tell the server
+  try {
+    await apiClient.updateDeviceName(deviceId, trimmed)
+    console.log("[v0] Device name updated:", trimmed)
+  } catch (err) {
+    console.error("[v0] Failed to update device name", err)
+  }
+}
+
 
   const handleFirstTimeSetup = async () => {
     if (!setupDeviceName.trim()) {
@@ -746,10 +779,17 @@ const layoutItems =
       return
     }
 
+    if (app.id === "job_tracking") {
+    setSelectedApp(app)
+    setOpenModal("fulcrum")
+    return
+  }
+
     if (!app.modalId && app.url) {
       window.open(app.url, "_blank")
       return
     }
+
 
     setSelectedApp(app)
     setOpenModal(app.modalId || "app")
@@ -1140,99 +1180,60 @@ const handleAddToLayout = (appId: string) => {
           isEditingMainBoard ? "ring-2 ring-primary/30" : ""
         }`}
       >
-      {renderWidget(app)}
+    
+  {renderWidget(app)}
+        
 {isEditingMainBoard && (
   <>
-    <div className="absolute top-3 left-3 bg-popover/95 backdrop-blur-sm rounded-lg px-3 py-2 shadow-lg border border-border">
-      <span className="text-sm font-semibold text-foreground">{app.name}</span>
+    {/* Floating label - shows on hover */}
+    <div className="absolute top-3 left-3 bg-gradient-to-r from-primary to-primary/80 backdrop-blur-sm rounded-full px-4 py-2 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
+      <span className="text-sm font-semibold text-white">{app.name}</span>
     </div>
-    <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleChangeSize(layoutItem.id, "col", -1)
-                }}
-                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                title="Decrease width"
-              >
-                W-
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleChangeSize(layoutItem.id, "col", 1)
-                }}
-                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                title="Increase width"
-              >
-                W+
-              </button>
-            </div>
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleChangeSize(layoutItem.id, "row", -1)
-                }}
-                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                title="Decrease height"
-              >
-                H-
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleChangeSize(layoutItem.id, "row", 1)
-                }}
-                className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-                title="Increase height"
-              >
-                H+
-              </button>
-            </div>
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                handleRemoveFromLayout(layoutItem.id)
-              }}
-              className="touch-target touch-feedback w-10 h-20 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground text-sm font-bold transition-colors"
-              title="Remove"
-            >
-              <i className="fas fa-trash"></i>
-            </button>
-          </div>
-           </>
-        )}
-      </div>
+    
+    {/* Simple delete button - shows on hover */}
+    <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-all">
+      <button
+        onClick={(e) => {
+          e.stopPropagation()
+          handleRemoveFromLayout(layoutItem.id)
+        }}
+        className="w-10 h-10 bg-white/90 backdrop-blur-sm rounded-full shadow-lg hover:bg-red-500 hover:text-white transition-all flex items-center justify-center"
+        title="Remove widget"
+      >
+        <i className="fas fa-trash text-sm"></i>
+      </button>
+    </div>
+  </>
+)}
+</div>
     )
   }
 
-  return (
+return (
     <div
       key={app.id}
-      draggable={true}
+      draggable={isEditingMainBoard}
       onDragStart={() => handleMainBoardDragStart(layoutItem.id)}
       onDragOver={(e) => handleMainBoardDragOver(e, index)}
       onDrop={() => handleMainBoardDrop(index)}
       onDragEnd={handleMainBoardDragEnd}
-      onTouchStart={() => isEditingMainBoard && handleMainBoardDragStart(layoutItem.id)}
-      onClick={() => handleAppClick(app)}
+      onClick={() => !isEditingMainBoard && handleAppClick(app)}
       style={{
         gridColumnEnd: `span ${layoutItem.size.col}`,
         gridRowEnd: `span ${layoutItem.size.row}`,
-        transition: "all 0.3s ease",
       }}
-      className={`touch-feedback relative rounded-2xl border ${state.config.tileColor} border-border
-        ${isEditingMainBoard ? "cursor-move" : "cursor-grab active:cursor-grabbing"}
-        hover:shadow-xl hover:-translate-y-1 transition-all duration-300 shadow-sm
-        ${isDragging ? "opacity-50 scale-95" : ""}
-        ${isDraggedOver ? "ring-4 ring-primary" : ""}
-        ${isEditingMainBoard ? "ring-2 ring-primary/30" : ""}
+      className={`group touch-feedback relative rounded-2xl border ${state.config.tileColor} border-border
+        ${isEditingMainBoard ? "cursor-move" : "cursor-pointer"}
+        hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 shadow-sm
+        ${isDragging ? "opacity-50 scale-95 rotate-2" : ""}
+        ${isDraggedOver ? "ring-4 ring-primary/50 scale-105" : ""}
+        ${isEditingMainBoard ? "ring-2 ring-primary/20 hover:ring-primary/40" : ""}
       `}
     >
       <div className="h-full p-4 flex flex-col items-center justify-center gap-3 text-center">
-        <div className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+        <div className={`w-14 h-14 rounded-full bg-secondary flex items-center justify-center flex-shrink-0 transition-transform ${
+          isEditingMainBoard ? "group-hover:scale-110" : ""
+        }`}>
           {app.customIcon ? (
             <img src={app.customIcon} alt={app.name} className="w-10 h-10 object-contain" />
           ) : (
@@ -1243,75 +1244,90 @@ const handleAddToLayout = (appId: string) => {
       </div>
 
       {isEditingMainBoard && (
-        <div className="absolute top-3 right-3 flex gap-2 bg-popover/95 backdrop-blur-sm rounded-xl p-3 shadow-lg border border-border">
-          <div className="flex flex-col gap-2">
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleChangeSize(layoutItem.id, "col", -1);
-              }}
-              className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-              title="Decrease width"
-            >
-              W-
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleChangeSize(layoutItem.id, "col", 1);
-              }}
-              className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-              title="Increase width"
-            >
-              W+
-            </button>
-          </div>
+        <>
+          {/* Elegant minimal overlay */}
+          <div className="absolute inset-0 bg-gradient-to-br from-black/20 to-black/40 backdrop-blur-[1px] rounded-2xl opacity-0 group-hover:opacity-100 transition-all flex items-center justify-center">
+            <div className="bg-white/98 backdrop-blur-sm rounded-xl shadow-xl p-3 flex flex-col gap-2 border border-gray-200">
+              
+              {/* Width Control */}
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-gray-500 w-12">Width</span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleChangeSize(layoutItem.id, "col", -1)
+                  }}
+                  className="w-7 h-7 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 transition-colors flex items-center justify-center"
+                >
+                  <i className="fas fa-minus text-xs"></i>
+                </button>
+                <span className="w-6 text-center text-sm font-semibold text-gray-700">{layoutItem.size.col}</span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleChangeSize(layoutItem.id, "col", 1)
+                  }}
+                  className="w-7 h-7 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 transition-colors flex items-center justify-center"
+                >
+                  <i className="fas fa-plus text-xs"></i>
+                </button>
+              </div>
 
-          <div className="flex flex-col gap-2">
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleChangeSize(layoutItem.id, "row", -1);
-              }}
-              className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-              title="Decrease height"
-            >
-              H-
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleChangeSize(layoutItem.id, "row", 1);
-              }}
-              className="touch-target touch-feedback w-10 h-10 bg-muted rounded-lg hover:bg-primary hover:text-primary-foreground text-sm font-bold transition-colors"
-              title="Increase height"
-            >
-              H+
-            </button>
-          </div>
+              {/* Height Control */}
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-gray-500 w-12">Height</span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleChangeSize(layoutItem.id, "row", -1)
+                  }}
+                  className="w-7 h-7 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 transition-colors flex items-center justify-center"
+                >
+                  <i className="fas fa-minus text-xs"></i>
+                </button>
+                <span className="w-6 text-center text-sm font-semibold text-gray-700">{layoutItem.size.row}</span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleChangeSize(layoutItem.id, "row", 1)
+                  }}
+                  className="w-7 h-7 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 transition-colors flex items-center justify-center"
+                >
+                  <i className="fas fa-plus text-xs"></i>
+                </button>
+              </div>
 
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleRemoveFromLayout(layoutItem.id);
-            }}
-            className="touch-target touch-feedback w-10 h-20 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground text-sm font-bold transition-colors"
-            title="Remove"
-          >
-            <i className="fas fa-trash"></i>
-          </button>
-        </div>
+              {/* Subtle divider */}
+              <div className="h-px bg-gray-200 my-1"></div>
+
+              {/* Minimal delete button */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleRemoveFromLayout(layoutItem.id)
+                }}
+                className="w-full py-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors flex items-center justify-center gap-1.5 text-sm font-medium"
+              >
+                <i className="fas fa-trash text-xs"></i>
+                Remove
+              </button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   )
 }
   return (
-    <div
-      className={`${state.config.backgroundColor} h-screen overflow-hidden flex flex-col ${
-        isRotated ? "screen-rotated" : ""
-      }`}
-    
+   <div
+  className={`
+    ${state.config.backgroundColor}
+    h-screen overflow-hidden flex flex-col
+    screen-rotate-root
+    ${isRotated ? "screen-rotated" : ""}
+  `}
 >
+
       <IntegraHeader
         currentUser={state.currentUser}
         users={state.users}
@@ -1336,7 +1352,7 @@ const handleAddToLayout = (appId: string) => {
       <main className="flex-grow p-8 sm:p-10 lg:p-14 overflow-y-auto">
         <div className="flex justify-between items-start mb-10">
           <div className="flex-1">
- <h2 className="text-4xl lg:text-5xl font-semibold text-foreground mb-3" style={{ fontFamily: 'Georgia, serif' }}>
+ <h2 className="text-4xl lg:text-5xl font-semibold text-foreground mb-3" style={{ fontFamily: theme.font }}>
               {isEditingMainBoard ? (
                 <span className="flex items-center gap-4">
                   <i className="fas fa-edit text-primary"></i>
@@ -3098,10 +3114,81 @@ const handleAddToLayout = (appId: string) => {
               </div>
             </div>
           </div>
+        
         </div>
+
       )}
+     {/* Time Clock Modal */}
+{openModal === "timeclock" && (
+  <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div className="bg-popover border border-border rounded-2xl shadow-2xl w-11/12 h-5/6 flex flex-col overflow-hidden">
+
+      {/* Header */}
+      <div className="flex items-center justify-between p-5 border-b border-border bg-popover">
+        <div className="flex items-center gap-4">
+          <i className="fas fa-clock text-primary text-2xl"></i>
+          <h3 className="text-xl font-bold text-popover-foreground">Time Clock</h3>
+        </div>
+
+        <button
+          onClick={() => setOpenModal(null)}
+          className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+        >
+          <i className="fas fa-times text-2xl"></i>
+        </button>
+      </div>
+
+      {/* Iframe container */}
+      <div className="flex-grow w-full h-full bg-background">
+        <iframe
+          src="https://integrasystems.fulcrumpro.com/timeclock/#/"
+          className="w-full h-full border-0"
+          sandbox="
+            allow-same-origin
+            allow-scripts
+            allow-forms
+            allow-popups
+            allow-popups-to-escape-sandbox
+            allow-modals
+          "
+          allow="fullscreen"
+        ></iframe>
+      </div>
+    </div>
+  </div>
+)}
+
+{/* Fulcrum Modal */}
+{openModal === "fulcrum" && selectedApp && (
+  <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div className="bg-popover border border-border rounded-2xl shadow-2xl w-11/12 h-5/6 flex flex-col">
+      <div className="flex items-center justify-between p-5 border-b border-border">
+        <div className="flex items-center gap-4">
+          <i className={`fas ${selectedApp.icon} text-primary text-2xl`}></i>
+          <h3 className="text-xl font-bold text-popover-foreground">{selectedApp.name}</h3>
+        </div>
+        <button
+          onClick={() => setOpenModal(null)}
+          className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+        >
+          <i className="fas fa-times text-2xl"></i>
+        </button>
+      </div>
+      <div className="p-2 flex-grow">
+        <iframe
+          src={selectedApp.url}
+          className="w-full h-full border-0 rounded-b-xl"
+          sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals"
+          allow="fullscreen"
+        ></iframe>
+      </div>
+    </div>
+  </div>
+)}
     </div>
   )
+  
 }
+
 
 
