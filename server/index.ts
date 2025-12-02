@@ -6,6 +6,7 @@ import path from "path"
 import cors from "cors"
 import Database from "better-sqlite3"
 import multer from "multer"
+import { networkInterfaces } from "os"
 
 const app = express()
 const HTTP_PORT = process.env.HTTP_PORT || 3001
@@ -641,14 +642,37 @@ if (!fs.existsSync(certPath)) {
 const keyPath = path.join(certPath, "key.pem")
 const certFilePath = path.join(certPath, "cert.pem")
 
+// Function to get all local IP addresses dynamically
+function getLocalIPAddresses(): string {
+  const ips: string[] = ['127.0.0.1']
+  const nets = networkInterfaces()
+  
+  for (const name of Object.keys(nets)) {
+    const netList = nets[name]
+    if (netList) {
+      for (const net of netList) {
+        // Skip internal (loopback) and non-IPv4 addresses
+        if (net.family === 'IPv4' && !net.internal) {
+          ips.push(net.address)
+        }
+      }
+    }
+  }
+  
+  return ips.map(ip => `IP:${ip}`).join(',')
+}
+
 // Check if certificates exist, if not, create self-signed ones
 if (!fs.existsSync(keyPath) || !fs.existsSync(certFilePath)) {
   console.log("[Integra Server] Generating self-signed SSL certificates...")
   const { execSync } = require("child_process")
   try {
+    const subjectAltName = `DNS:localhost,${getLocalIPAddresses()}`
+    console.log(`[Integra Server] Certificate will include: ${subjectAltName}`)
+
     execSync(
-      `openssl req -x509 -newkey rsa:4096 -keyout "${keyPath}" -out "${certFilePath}" -days 365 -nodes -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.8.0.194"`
-      { stdio: "inherit" },
+      `openssl req -x509 -newkey rsa:4096 -keyout "${keyPath}" -out "${certFilePath}" -days 365 -nodes -subj "/CN=localhost" -addext "subjectAltName=${subjectAltName}"`,
+      { stdio: "inherit" }
     )
     console.log("[Integra Server] SSL certificates generated successfully")
   } catch (error) {

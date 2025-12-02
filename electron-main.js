@@ -9,6 +9,10 @@ let tray
 
 const PORT = 3443
 
+
+// Allow self-signed certificates for local server
+app.commandLine.appendSwitch('ignore-certificate-errors')
+
 function loadConfig() {
   const configPath = path.join(app.getPath('userData'), 'config.json')
   
@@ -141,7 +145,8 @@ function createWindow(config) {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      preload: path.join(__dirname, 'preload.js')
+      preload: path.join(__dirname, 'preload.js'),
+        webSecurity: false
     },
     icon: path.join(__dirname, 'public', 'favicon.ico')
   })
@@ -219,7 +224,7 @@ function createWindow(config) {
 
   // Handle "Open Admin Panel" button click
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (url.includes('localhost:' + PORT)) {
+ if (url.includes(':' + PORT)) {
       event.preventDefault()
       shell.openExternal(url)
     }
