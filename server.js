@@ -3,8 +3,8 @@ const { parse } = require('url')
 const next = require('next')
 const fs = require('fs')
 const path = require('path')
-const { execSync } = require('child_process')
 const os = require('os')
+const forge = require('node-forge')
 
 const dev = false
 const hostname = '0.0.0.0'
@@ -33,14 +33,20 @@ function getCertificateIPs(certPath) {
   }
   
   try {
-    const certContent = execSync(`openssl x509 -in "${certPath}" -text -noout`, { encoding: 'utf8' })
-    const ipMatches = certContent.match(/IP Address:([0-9.]+)/g)
+    const certPem = fs.readFileSync(certPath, 'utf8')
+    const cert = forge.pki.certificateFromPem(certPem)
+    const ips = []
     
-    if (!ipMatches) return []
+    const altNames = cert.getExtension('subjectAltName')
+    if (altNames && altNames.altNames) {
+      for (const altName of altNames.altNames) {
+        if (altName.type === 7) { // IP address type
+          ips.push(altName.ip)
+        }
+      }
+    }
     
-    return ipMatches
-      .map(match => match.replace('IP Address:', ''))
-      .sort()
+    return ips.sort()
   } catch (error) {
     console.log('Could not read certificate IPs:', error.message)
     return []
@@ -56,7 +62,7 @@ function arraysMatch(arr1, arr2) {
   return true
 }
 
-// Generate SSL certificates for current computer
+// Generate SSL certificates using node-forge
 function generateCertificates(certsDir, certPath, keyPath) {
   console.log('Generating SSL certificates for this computer...')
   
@@ -64,20 +70,102 @@ function generateCertificates(certsDir, certPath, keyPath) {
     fs.mkdirSync(certsDir, { recursive: true })
   }
 
-  // Get current computer's IPs
-  const ips = getLocalIPAddresses()
-  const ipList = ips.map(ip => `IP:${ip}`).join(',')
-  const subjectAltName = `DNS:localhost,${ipList}`
-
   try {
+    // Get current computer's IPs
+    const ips = getLocalIPAddresses()
+    
+    // Generate key pair
+    console.log('Generating RSA key pair...')
+    const keys = forge.pki.rsa.generateKeyPair(2048)
+    
+    // Create certificate
+    const cert = forge.pki.createCertificate()
+    cert.publicKey = keys.publicKey
+    cert.serialNumber = '01'
+    cert.validity.notBefore = new Date()
+    cert.validity.notAfter = new Date()
+    cert.validity.notAfter.setFullYear(cert.validity.notBefore.getFullYear() + 1)
+    
+    const attrs = [{
+      name: 'commonName',
+      value: 'localhost'
+    }, {
+      name: 'countryName',
+      value: 'AU'
+    }, {
+      shortName: 'ST',
+      value: 'Victoria'
+    }, {
+      name: 'localityName',
+      value: 'Melbourne'
+    }, {
+      name: 'organizationName',
+      value: 'Integra Systems'
+    }, {
+      shortName: 'OU',
+      value: 'IntegraOS'
+    }]
+    
+    cert.setSubject(attrs)
+    cert.setIssuer(attrs)
+    
+    // Add extensions
+    const altNames = [
+      { type: 2, value: 'localhost' } // DNS
+    ]
+    
+    // Add all IPs
+    for (const ip of ips) {
+      altNames.push({ type: 7, ip: ip }) // IP address
+    }
+    
+    cert.setExtensions([{
+      name: 'basicConstraints',
+      cA: true
+    }, {
+      name: 'keyUsage',
+      keyCertSign: true,
+      digitalSignature: true,
+      nonRepudiation: true,
+      keyEncipherment: true,
+      dataEncipherment: true
+    }, {
+      name: 'extKeyUsage',
+      serverAuth: true,
+      clientAuth: true,
+      codeSigning: true,
+      emailProtection: true,
+      timeStamping: true
+    }, {
+      name: 'nsCertType',
+      server: true,
+      client: true,
+      email: true,
+      objsign: true,
+      sslCA: true,
+      emailCA: true,
+      objCA: true
+    }, {
+      name: 'subjectAltName',
+      altNames: altNames
+    }, {
+      name: 'subjectKeyIdentifier'
+    }])
+    
+    // Self-sign certificate
+    cert.sign(keys.privateKey, forge.md.sha256.create())
+    
+    // Convert to PEM format
+    const certPem = forge.pki.certificateToPem(cert)
+    const keyPem = forge.pki.privateKeyToPem(keys.privateKey)
+    
     // Delete old certificates
     if (fs.existsSync(certPath)) fs.unlinkSync(certPath)
     if (fs.existsSync(keyPath)) fs.unlinkSync(keyPath)
     
-    execSync(
-      `openssl req -x509 -newkey rsa:4096 -keyout "${keyPath}" -out "${certPath}" -days 365 -nodes -subj "/CN=localhost" -addext "subjectAltName=${subjectAltName}"`,
-      { stdio: 'inherit' }
-    )
+    // Save to files
+    fs.writeFileSync(certPath, certPem)
+    fs.writeFileSync(keyPath, keyPem)
     
     console.log('✓ SSL certificates generated successfully!')
     console.log('✓ Certificate valid for IPs:', ips.join(', '))
