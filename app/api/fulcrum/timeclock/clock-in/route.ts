@@ -16,7 +16,7 @@ export async function POST(request: Request) {
 
     console.log("[v0] [API] Clocking in employee:", employeeId)
 
-    const response = await fetch("https://api.fulcrumpro.com/api/v2/time-clock/clock-in", {
+    const response = await fetch("https://integrasystems.fulcrumpro.com/timeclock/#/", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

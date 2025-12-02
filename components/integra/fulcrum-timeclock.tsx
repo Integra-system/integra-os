@@ -90,22 +90,35 @@ export function FulcrumTimeclock({ onClose }: FulcrumTimeclockProps) {
   }
 
   const authenticateWithPin = async (pinCode: string) => {
-    // Find employee by PIN (in real implementation, this would be server-side)
-    const employee = employees.find((emp) => emp.employeeNumber === pinCode)
+  console.log("========== PIN AUTHENTICATION ==========")
+  console.log("1. PIN entered:", pinCode)
+  console.log("2. Total employees loaded:", employees.length)
+  console.log("3. All employees:", JSON.stringify(employees, null, 2))
+  
+  // Try to find employee
+  const employee = employees.find((emp) => {
+    console.log(`Checking employee ${emp.firstName} ${emp.lastName}:`)
+    console.log(`  - employeeNumber: "${emp.employeeNumber}"`)
+    console.log(`  - PIN entered: "${pinCode}"`)
+    console.log(`  - Match: ${emp.employeeNumber === pinCode}`)
+    return emp.employeeNumber === pinCode
+  })
+  console.log("4. Found employee:", employee)
+  console.log("========================================")
 
-    if (employee) {
-      setAuthenticatedEmployee(employee)
-      const timer = activeTimers.find((t) => t.employeeId === employee.id)
-      setActiveTimer(timer || null)
+  if (employee) {
+    setAuthenticatedEmployee(employee)
+    const timer = activeTimers.find((t) => t.employeeId === employee.id)
+    setActiveTimer(timer || null)
+    setPin("")
+    setError(null)
+  } else {
+    setError("Invalid PIN")
+    setTimeout(() => {
       setPin("")
       setError(null)
-    } else {
-      setError("Invalid PIN")
-      setTimeout(() => {
-        setPin("")
-        setError(null)
-      }, 2000)
-    }
+    }, 2000)
+  }
   }
 
   const handleClockIn = async () => {

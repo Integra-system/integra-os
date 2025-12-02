@@ -144,6 +144,7 @@ export function getDefaultState(): IntegraState {
       description: "Track and manage production jobs.",
       roles: ["administrator", "manager", "shop_floor"],
       type: "app",
+      modalId: "app", 
     },
     {
       id: "ecr_system",

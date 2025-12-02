@@ -19,10 +19,12 @@ import { LogoSettings } from "@/components/integra/settings/logo-settings"
 
 
 
+
 export default function IntegraOS() {
   const [isFirstTimeSetup, setIsFirstTimeSetup] = useState(false)
   const [setupServerUrl, setSetupServerUrl] = useState("")
   const [setupDeviceName, setSetupDeviceName] = useState("")
+  const [deviceNameInput, setDeviceNameInput] = useState("")
   const [setupError, setSetupError] = useState("")
   const [testingConnection, setTestingConnection] = useState(false)
 
@@ -39,7 +41,59 @@ export default function IntegraOS() {
   const [draggedOverIndex, setDraggedOverIndex] = useState<number | null>(null)
 
   const [serverConnected, setServerConnected] = useState(false)
+const [showFormManager, setShowFormManager] = useState(false)
   const [showServerConfig, setShowServerConfig] = useState(false)
+
+
+  
+const [safetyFormView, setSafetyFormView] = useState<"list" | "create" | "view">("list")
+const [safetyFormSubmissions, setSafetyFormSubmissions] = useState<any[]>(() => {
+  if (typeof window === 'undefined') return []
+  const saved = localStorage.getItem("safety_induction_forms")
+  return saved ? JSON.parse(saved) : []
+})
+const [selectedFormSubmission, setSelectedFormSubmission] = useState<any | null>(null)
+const [formSearchTerm, setFormSearchTerm] = useState("")
+
+// ADD THIS RIGHT HERE:
+const [formData, setFormData] = useState({
+  fullName: "",
+  position: "",
+  phoneNumber: "",
+  emergencyContact: "",
+  methodItems: [
+    { id: "m1", name: "List the hazards", date: "", done: false },
+    { id: "m2", name: "Walk around factory and show hazards and:\n• a. First aid location\n• b. Location of PPE\n• c. Exits\n• d. Toilets\n• e. Supervisor's office\n• f. Lunch room – KEEP IT CLEAN!\n• g. K4.0\n• h. Light guards\n• i. the work centres\n• j. the 5S allocations", date: "", done: false },
+    { id: "m3", name: "Explain returning items to zones", date: "", done: false },
+    { id: "m4", name: "Ask for questions", date: "", done: false },
+    { id: "m5", name: "Fill in the 'Training of Flexible Team Members' document", date: "", done: false }
+  ],
+  hazardsItems: [
+    { id: "h1", name: "Fork lift", date: "", done: false },
+    { id: "h2", name: "Sharp edges on metal components", date: "", done: false },
+    { id: "h3", name: "Dropping heavy things on feet", date: "", done: false },
+    { id: "h4", name: "Use of PPE in powder coating", date: "", done: false },
+    { id: "h5", name: "Noise of turrets", date: "", done: false },
+    { id: "h6", name: "Movement of turret and light guards", date: "", done: false },
+    { id: "h7", name: "Loading/unloading parts on a pallet", date: "", done: false },
+    { id: "h8", name: "Jamming fingers and heads on press brakes", date: "", done: false },
+    { id: "h9", name: "Moving large components about", date: "", done: false },
+    { id: "h10", name: "Welding flash and electricity", date: "", done: false },
+    { id: "h11", name: "Linishing dust, noise and particles", date: "", done: false },
+    { id: "h12", name: "Hand tool safety", date: "", done: false },
+    { id: "h13", name: "Laser Welding and use of PPE", date: "", done: false },
+    { id: "h14", name: "Lifting heavy things", date: "", done: false }
+  ],
+  safetyMeasuresItems: [
+    { id: "s1", name: "High visibility vests, jackets, shirts", date: "", done: false },
+    { id: "s2", name: "Protective footwear", date: "", done: false },
+    { id: "s3", name: "Eye protection", date: "", done: false },
+    { id: "s4", name: "Gloves that prevent cuts", date: "", done: false },
+    { id: "s5", name: "Hearing protection (muffs and plugs)", date: "", done: false }
+  ],
+  signature: "",
+  signatureDate: ""
+})
 
   const [lastSyncedTimestamp, setLastSyncedTimestamp] = useState<number>(0)
   const [isSyncing, setIsSyncing] = useState(false)
@@ -47,6 +101,7 @@ export default function IntegraOS() {
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const [showCustomAppForm, setShowCustomAppForm] = useState<string | null>(null)
 
+  
 
   const PREDEFINED_SKILLS = [
   "Everything",
@@ -151,25 +206,29 @@ const [theme, setTheme] = useState(() => {
     trainingType: "document" as "document" | "form",
     completedDate: "",
     expiryDate: "",
-    score: "",
-    notes: "",
+
   })
+  
   // --- End Training Module State ---
 
   useEffect(() => {
-    console.log("[v0] Checking setup status...")
-    const setupComplete = localStorage.getItem("integra_setup_complete")
-    console.log("[v0] Setup complete:", setupComplete)
+  console.log("[v0] Checking setup status...")
+  const setupComplete = localStorage.getItem("integra_setup_complete")
+  console.log("[v0] Setup complete:", setupComplete)
 
-    if (!setupComplete) {
-      console.log("[v0] First time setup required - showing setup screen")
-      setIsFirstTimeSetup(true)
-      setSetupDeviceName(`Device-${Math.random().toString(36).substring(2, 8).toUpperCase()}`)
-    } else {
-      console.log("[v0] Setup already complete - loading from server")
-      loadFromServer()
-    }
-  }, [])
+  if (!setupComplete) {
+    console.log("[v0] First time setup required - showing setup screen")
+    setIsFirstTimeSetup(true)
+
+    const generatedName = `Device-${Math.random().toString(36).substring(2, 8).toUpperCase()}`
+    setSetupDeviceName(generatedName)
+    setDeviceNameInput(generatedName)
+  } else {
+    console.log("[v0] Setup already complete - loading from server")
+    loadFromServer()
+  }
+}, [])
+
 
 useEffect(() => {
   // Map React theme keys to your actual CSS variables
@@ -199,6 +258,51 @@ useEffect(() => {
     }
   }, [openModal, serverConnected])
 
+  // Reset form data when switching views
+useEffect(() => {
+  if (safetyFormView === "create") {
+    setFormData({
+      fullName: "",
+      position: "",
+      phoneNumber: "",
+      emergencyContact: "",
+      methodItems: [
+        { id: "m1", name: "List the hazards", date: "", done: false },
+        { id: "m2", name: "Walk around factory and show hazards and:\n• a. First aid location\n• b. Location of PPE\n• c. Exits\n• d. Toilets\n• e. Supervisor's office\n• f. Lunch room – KEEP IT CLEAN!\n• g. K4.0\n• h. Light guards\n• i. the work centres\n• j. the 5S allocations", date: "", done: false },
+        { id: "m3", name: "Explain returning items to zones", date: "", done: false },
+        { id: "m4", name: "Ask for questions", date: "", done: false },
+        { id: "m5", name: "Fill in the 'Training of Flexible Team Members' document", date: "", done: false }
+      ],
+      hazardsItems: [
+        { id: "h1", name: "Fork lift", date: "", done: false },
+        { id: "h2", name: "Sharp edges on metal components", date: "", done: false },
+        { id: "h3", name: "Dropping heavy things on feet", date: "", done: false },
+        { id: "h4", name: "Use of PPE in powder coating", date: "", done: false },
+        { id: "h5", name: "Noise of turrets", date: "", done: false },
+        { id: "h6", name: "Movement of turret and light guards", date: "", done: false },
+        { id: "h7", name: "Loading/unloading parts on a pallet", date: "", done: false },
+        { id: "h8", name: "Jamming fingers and heads on press brakes", date: "", done: false },
+        { id: "h9", name: "Moving large components about", date: "", done: false },
+        { id: "h10", name: "Welding flash and electricity", date: "", done: false },
+        { id: "h11", name: "Linishing dust, noise and particles", date: "", done: false },
+        { id: "h12", name: "Hand tool safety", date: "", done: false },
+        { id: "h13", name: "Laser Welding and use of PPE", date: "", done: false },
+        { id: "h14", name: "Lifting heavy things", date: "", done: false }
+      ],
+      safetyMeasuresItems: [
+        { id: "s1", name: "High visibility vests, jackets, shirts", date: "", done: false },
+        { id: "s2", name: "Protective footwear", date: "", done: false },
+        { id: "s3", name: "Eye protection", date: "", done: false },
+        { id: "s4", name: "Gloves that prevent cuts", date: "", done: false },
+        { id: "s5", name: "Hearing protection (muffs and plugs)", date: "", done: false }
+      ],
+      signature: "",
+      signatureDate: ""
+    })
+  } else if (safetyFormView === "view" && selectedFormSubmission) {
+    setFormData(selectedFormSubmission.formData)
+  }
+}, [safetyFormView, selectedFormSubmission])
 const loadFromServer = async () => {
   const isConnected = await apiClient.healthCheck()
   setServerConnected(isConnected)
@@ -233,39 +337,7 @@ const loadFromServer = async () => {
     setState(initialState)
   }
 }
-
-const [deviceNameDraft, setDeviceNameDraft] = useState(
-  () => localStorage.getItem("integra_device_name") || ""
-)
-
-// DO NOT redeclare isAdmin if you already have it.
-// Just keep your existing:
-// const isAdmin = state.currentUser?.role === "administrator"
-
-const handleSaveDeviceName = async () => {
-  const trimmed = deviceNameDraft.trim()
-  if (!trimmed) return
-
-  const deviceId = localStorage.getItem("integra_device_id")
-  if (!deviceId) {
-    console.warn("[v0] No deviceId when trying to save device name")
-    return
-  }
-
-  // Update local storage
-  localStorage.setItem("integra_device_name", trimmed)
-
-  // Tell the server
-  try {
-    await apiClient.updateDeviceName(deviceId, trimmed)
-    console.log("[v0] Device name updated:", trimmed)
-  } catch (err) {
-    console.error("[v0] Failed to update device name", err)
-  }
-}
-
-
-  const handleFirstTimeSetup = async () => {
+const handleFirstTimeSetup = async () => {
     if (!setupDeviceName.trim()) {
       setSetupError("Please enter a device name")
       return
@@ -579,8 +651,6 @@ const handleSaveDeviceName = async () => {
     trainingType: newTrainingRecordForm.trainingType,
     completedDate: newTrainingRecordForm.completedDate,
     expiryDate: newTrainingRecordForm.expiryDate || undefined,
-    score: newTrainingRecordForm.score ? Number.parseInt(newTrainingRecordForm.score) : undefined,
-    notes: newTrainingRecordForm.notes || undefined,
   }
 
   const success = await apiClient.createTrainingRecord(newRecord)
@@ -642,35 +712,45 @@ const handleSaveDeviceName = async () => {
           </div>
 
           <div className="space-y-6">
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-2">
-                Device Name <span className="text-destructive">*</span>
-              </label>
-              <input
-                type="text"
-                value={setupDeviceName}
-                onChange={(e) => {
-                  setSetupDeviceName(e.target.value)
-                  setSetupError("")
-                }}
-                onKeyDown={(e) => e.key === "Enter" && handleFirstTimeSetup()}
-                placeholder="e.g., Shop Floor Tablet 1"
-                className="w-full px-4 py-3 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-lg"
-                autoFocus
-                disabled={testingConnection}
-              />
-              <p className="text-xs text-muted-foreground mt-2">
-                <i className="fas fa-info-circle mr-1"></i>
-                Give this device a unique name to identify it
-              </p>
-            </div>
+  <div>
+    <label className="block text-sm font-semibold text-foreground mb-2">
+      Device Name <span className="text-destructive">*</span>
+    </label>
+    <input
+      type="text"
+      value={deviceNameInput}   // 🔥 LOCAL STATE (fast)
+      onChange={(e) => {
+        setDeviceNameInput(e.target.value)   // instant typing
+        setSetupError("")
+      }}
+      onBlur={() => {
+        setSetupDeviceName(deviceNameInput.trim())  // save only when finished
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          setSetupDeviceName(deviceNameInput.trim())
+          handleFirstTimeSetup()
+        }
+      }}
+      placeholder="e.g., Shop Floor Tablet 1"
+      className="w-full px-4 py-3 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-lg"
+      autoFocus
+      disabled={testingConnection}
+    />
+    <p className="text-xs text-muted-foreground mt-2">
+      <i className="fas fa-info-circle mr-1"></i>
+      Give this device a unique name to identify it
+    </p>
+  </div>
 
-            {setupError && (
-              <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-sm flex items-start gap-2">
-                <i className="fas fa-exclamation-triangle mt-0.5"></i>
-                <span>{setupError}</span>
-              </div>
-            )}
+  {setupError && (
+    <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-sm flex items-start gap-2">
+      <i className="fas fa-exclamation-triangle mt-0.5"></i>
+      <span>{setupError}</span>
+    </div>
+  )}
+</div>
+
 
             <button
               onClick={handleFirstTimeSetup}
@@ -697,7 +777,6 @@ const handleSaveDeviceName = async () => {
             </div>
           </div>
         </div>
-      </div>
     )
   }
 
@@ -1116,6 +1195,11 @@ const handleAddToLayout = (appId: string) => {
     })
   }
 
+  const canManageTrainingRecords =
+  state.currentUser.role === "administrator" ||
+  state.currentUser.role === "manager"
+
+
   const handleAddAnnouncement = () => {
     if (!newAnnouncement.trim()) return
     setState({
@@ -1467,6 +1551,7 @@ return (
     </button>
   </div>
 )}
+
 
       {/* Passcode Modal */}
       {openModal === "passcode" && state.pendingRoleChange && (
@@ -2562,13 +2647,134 @@ return (
             </div>
 
             <div className="flex-1 overflow-y-auto p-6">
-              {trainingView === "documents" && (
+                          {trainingView === "documents" && (
                 <div className="space-y-4">
+                  {/* Upload Section - Only for Managers and Admins */}
+                  {canManageTraining && (
+                    <div className="p-6 bg-card border border-border rounded-xl mb-6">
+                      <h4 className="text-lg font-bold text-foreground mb-4 flex items-center gap-2">
+                        <i className="fas fa-upload text-primary"></i>
+                        Upload Training Document
+                      </h4>
+                      <div className="space-y-4">
+                        <div>
+                          <label className="block text-sm font-semibold text-foreground mb-2">
+                            Document Title <span className="text-destructive">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={newNoticeForm.title}
+                            onChange={(e) => setNewNoticeForm({ ...newNoticeForm, title: e.target.value })}
+                            placeholder="e.g., Safety Training Manual"
+                            className="w-full px-4 py-3 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-semibold text-foreground mb-2">
+                            PDF File <span className="text-destructive">*</span>
+                          </label>
+                          <div className="flex items-center gap-3">
+                            <label className="flex-1 cursor-pointer">
+                              <div
+                                className={`w-full px-4 py-3 bg-background border-2 border-dashed rounded-lg text-center transition-colors ${
+                                  selectedFile
+                                    ? "border-primary bg-primary/5"
+                                    : "border-border hover:border-primary/50 hover:bg-muted/50"
+                                }`}
+                              >
+                                {selectedFile ? (
+                                  <div className="flex items-center justify-center gap-2 text-foreground">
+                                    <i className="fas fa-file-pdf text-destructive"></i>
+                                    <span className="font-medium">{selectedFile.name}</span>
+                                    <span className="text-sm text-muted-foreground">
+                                      ({(selectedFile.size / 1024).toFixed(1)} KB)
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="text-muted-foreground">
+                                    <i className="fas fa-cloud-upload-alt text-2xl mb-2 block"></i>
+                                    <span>Click to select PDF file</span>
+                                  </div>
+                                )}
+                              </div>
+                              <input
+                                type="file"
+                                accept="application/pdf"
+                                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                                className="hidden"
+                              />
+                            </label>
+                            {selectedFile && (
+                              <button
+                                onClick={() => setSelectedFile(null)}
+                                className="p-3 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground transition-colors"
+                                title="Remove file"
+                              >
+                                <i className="fas fa-times"></i>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          onClick={async () => {
+                            if (!newNoticeForm.title.trim() || !selectedFile) {
+                              alert("Please provide a title and select a PDF file")
+                              return
+                            }
+                            setUploadingPDF(true)
+                            try {
+                              const pdfUrl = await apiClient.uploadPdf(selectedFile)
+                              if (!pdfUrl) {
+                                throw new Error("Upload failed")
+                              }
+                              const newDoc = {
+                                id: `doc_${Date.now()}`,
+                                title: newNoticeForm.title.trim(),
+                                url: pdfUrl,
+                              }
+                              setState({
+                                ...state,
+                                training: {
+                                  ...state.training,
+                                  documents: [...state.training.documents, newDoc],
+                                },
+                              })
+                              setNewNoticeForm({ title: "", url: "" })
+                              setSelectedFile(null)
+                              alert("Training document uploaded successfully!")
+                            } catch (error) {
+                              console.error("Error uploading PDF:", error)
+                              alert("Failed to upload PDF. Please try again.")
+                            } finally {
+                              setUploadingPDF(false)
+                            }
+                          }}
+                          disabled={uploadingPDF || !newNoticeForm.title.trim() || !selectedFile}
+                          className="w-full px-4 py-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {uploadingPDF ? (
+                            <>
+                              <i className="fas fa-spinner fa-spin mr-2"></i>
+                              Uploading...
+                            </>
+                          ) : (
+                            <>
+                              <i className="fas fa-upload mr-2"></i>
+                              Upload Training Document
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Documents List - Viewable by Everyone */}
                   <h4 className="text-lg font-bold text-foreground mb-4">Training Documents</h4>
                   {state.training.documents.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">
+                    <div className="text-center py-8 text-muted-foreground bg-card border border-border rounded-lg">
                       <i className="fas fa-inbox text-4xl mb-3 block"></i>
                       <p>No training documents available</p>
+                      {canManageTraining && <p className="text-sm mt-2">Upload your first document above!</p>}
                     </div>
                   ) : (
                     <div className="grid gap-4">
@@ -2579,51 +2785,498 @@ return (
                               <i className="fas fa-file-pdf text-destructive text-xl"></i>
                               <span className="font-semibold text-foreground">{doc.title}</span>
                             </div>
-                            <a
-                              href={doc.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
-                            >
-                              <i className="fas fa-external-link-alt mr-2"></i>
-                              Open
-                            </a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {trainingView === "forms" && (
-                <div className="space-y-4">
-                  <h4 className="text-lg font-bold text-foreground mb-4">Training Forms</h4>
-                  {state.training.forms.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <i className="fas fa-inbox text-4xl mb-3 block"></i>
-                      <p>No training forms available</p>
-                    </div>
-                  ) : (
-                    <div className="grid gap-4">
-                      {state.training.forms.map((form) => (
-                        <div key={form.id} className="p-4 bg-card border border-border rounded-lg">
-                          <div className="flex items-center justify-between mb-2">
-                            <div className="flex items-center gap-3">
-                              <i className="fas fa-clipboard-list text-primary text-xl"></i>
-                              <span className="font-semibold text-foreground">{form.title}</span>
+                            <div className="flex items-center gap-2">
+                              <a
+                                href={doc.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm"
+                              >
+                                <i className="fas fa-external-link-alt mr-2"></i>
+                                Open
+                              </a>
+                              {canManageTraining && (
+                                <button
+                                  onClick={async () => {
+                                    if (!confirm("Are you sure you want to delete this training document?")) return
+                                    try {
+                                      await apiClient.deletePdf(doc.url)
+                                      setState({
+                                        ...state,
+                                        training: {
+                                          ...state.training,
+                                          documents: state.training.documents.filter((d) => d.id !== doc.id),
+                                        },
+                                      })
+                                    } catch (error) {
+                                      console.error("Error deleting PDF:", error)
+                                      alert("Failed to delete document.")
+                                    }
+                                  }}
+                                  className="px-3 py-2 bg-destructive/20 text-destructive rounded-lg hover:bg-destructive hover:text-destructive-foreground transition-colors text-sm"
+                                  title="Delete document"
+                                >
+                                  <i className="fas fa-trash"></i>
+                                </button>
+                              )}
                             </div>
                           </div>
-                          <div className="text-sm text-muted-foreground">
-                            <i className="fas fa-check-circle mr-1"></i>
-                            Completed by {form.completedBy.length} employees
-                          </div>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
               )}
+{trainingView === "forms" && (
+  <>
+    {/* Safety Forms Manager - List View */}
+    {safetyFormView === "list" && (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between mb-6">
+          <h4 className="text-lg font-bold text-foreground">Safety Induction Forms</h4>
+          <button
+            onClick={() => setSafetyFormView("create")}
+            className="px-6 py-3 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors font-semibold flex items-center gap-2"
+          >
+            <i className="fas fa-plus"></i>
+            New Form
+          </button>
+        </div>
+
+        {/* Statistics */}
+        <div className="grid grid-cols-3 gap-4 mb-6">
+          <div className="bg-primary/10 rounded-lg p-4">
+            <div className="text-3xl font-bold text-primary">{safetyFormSubmissions.length}</div>
+            <div className="text-primary text-sm">Total Forms</div>
+          </div>
+          <div className="bg-primary/10 rounded-lg p-4">
+            <div className="text-3xl font-bold text-primary">
+              {safetyFormSubmissions.filter(s => {
+                const submissionDate = new Date(s.completedDate)
+                const now = new Date()
+                return submissionDate.getMonth() === now.getMonth() && submissionDate.getFullYear() === now.getFullYear()
+              }).length}
+            </div>
+            <div className="text-primary text-sm">This Month</div>
+          </div>
+          <div className="bg-primary/10 rounded-lg p-4">
+            <div className="text-3xl font-bold text-primary">100%</div>
+            <div className="text-primary text-sm">Completion Rate</div>
+          </div>
+        </div>
+
+        {/* Search */}
+        <div className="mb-6">
+          <div className="relative">
+            <i className="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
+            <input
+              type="text"
+              value={formSearchTerm}
+              onChange={(e) => setFormSearchTerm(e.target.value)}
+              placeholder="Search by employee name or position..."
+              className="w-full pl-12 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary"
+            />
+          </div>
+        </div>
+
+        {/* Forms List */}
+        {safetyFormSubmissions.filter(s =>
+          s.employeeName.toLowerCase().includes(formSearchTerm.toLowerCase()) ||
+          (s.position && s.position.toLowerCase().includes(formSearchTerm.toLowerCase()))
+        ).length === 0 ? (
+          <div className="text-center py-16">
+            <div className="bg-gray-100 w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-4">
+              <i className="fas fa-clipboard-list text-4xl text-gray-400"></i>
+            </div>
+            <h3 className="text-xl font-semibold text-gray-700 mb-2">No Forms Yet</h3>
+            <p className="text-gray-500 mb-6">Create your first safety induction form to get started</p>
+            <button
+              onClick={() => setSafetyFormView("create")}
+              className="px-6 py-3 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors font-semibold"
+            >
+              <i className="fas fa-plus mr-2"></i>
+              Create First Form
+            </button>
+          </div>
+        ) : (
+          <div className="grid gap-4">
+            {safetyFormSubmissions
+              .filter(s =>
+                s.employeeName.toLowerCase().includes(formSearchTerm.toLowerCase()) ||
+                (s.position && s.position.toLowerCase().includes(formSearchTerm.toLowerCase()))
+              )
+              .map((submission) => (
+                <div key={submission.id} className="bg-white border-2 border-gray-200 rounded-xl p-6 hover:shadow-lg transition-all hover:border-primary/50">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <div className="bg-primary/20 p-4 rounded-full">
+                        <i className="fas fa-user-check text-2xl text-primary"></i>
+                      </div>
+                      <div>
+                        <h3 className="text-lg font-bold text-gray-900">{submission.employeeName}</h3>
+                        <p className="text-gray-600">{submission.position || "No position specified"}</p>
+                        <div className="flex items-center gap-4 mt-2 text-sm text-gray-500">
+                          <div className="flex items-center gap-1">
+                            <i className="fas fa-calendar"></i>
+                            <span>{new Date(submission.completedDate).toLocaleDateString()}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <i className="fas fa-clock"></i>
+                            <span>{new Date(submission.completedDate).toLocaleTimeString()}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-4 py-2 bg-green-100 text-green-700 rounded-full text-sm font-semibold">
+                        <i className="fas fa-check-circle mr-1"></i>
+                        Completed
+                      </span>
+                      <button
+                        onClick={() => {
+                          setSelectedFormSubmission(submission)
+                          setSafetyFormView("view")
+                        }}
+                        className="p-3 bg-primary/20 text-primary rounded-lg hover:bg-primary/30 transition-colors"
+                        title="View Form"
+                      >
+                        <i className="fas fa-eye"></i>
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (confirm("Are you sure you want to delete this form submission?")) {
+                            const updated = safetyFormSubmissions.filter(s => s.id !== submission.id)
+                            setSafetyFormSubmissions(updated)
+                            localStorage.setItem("safety_induction_forms", JSON.stringify(updated))
+                          }
+                        }}
+                        className="p-3 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-colors"
+                        title="Delete Form"
+                      >
+                        <i className="fas fa-trash"></i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
+
+        {/* Back Button */}
+        <button
+          onClick={() => setTrainingView("documents")}
+          className="mt-6 px-4 py-2 text-gray-600 hover:text-gray-900 transition-colors"
+        >
+          <i className="fas fa-arrow-left mr-2"></i>
+          Back to Training Documents
+        </button>
+      </div>
+    )}
+
+    {/* Create/View Form */}
+    {(safetyFormView === "create" || safetyFormView === "view") && (
+      <div className="bg-white rounded-lg shadow-xl p-8 max-h-[calc(90vh-200px)] overflow-y-auto">
+        {/* Header */}
+        <div className="mb-8 pb-6 border-b-2 border-primary">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-primary text-white p-3 rounded-lg">
+                <i className="fas fa-hard-hat text-2xl"></i>
+              </div>
+              <div>
+                <h1 className="text-3xl font-bold text-primary">Safety Induction Standard</h1>
+                <p className="text-gray-600">HRM-SafetyInductionStandard-WI-00</p>
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                setSafetyFormView("list")
+                setSelectedFormSubmission(null)
+              }}
+              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+            >
+              <i className="fas fa-times text-2xl text-gray-600"></i>
+            </button>
+          </div>
+          <div className="flex gap-8 text-sm text-gray-600">
+            <div><strong>Date:</strong> {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+          </div>
+        </div>
+
+        {/* Inductee Details */}
+        <div className="mb-8">
+          <h3 className="text-xl font-bold text-primary mb-4 pb-2 border-b-2 border-primary">Inductee Details</h3>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">
+                Full Name: <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={formData.fullName}
+                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                disabled={safetyFormView === "view"}
+                className="w-full px-4 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-primary disabled:bg-gray-100"
+                placeholder="Enter full name"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Position:</label>
+              <input
+                type="text"
+                value={formData.position}
+                onChange={(e) => setFormData({ ...formData, position: e.target.value })}
+                disabled={safetyFormView === "view"}
+                className="w-full px-4 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-primary disabled:bg-gray-100"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Phone Number:</label>
+              <input
+                type="tel"
+                value={formData.phoneNumber}
+                onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                disabled={safetyFormView === "view"}
+                className="w-full px-4 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-primary disabled:bg-gray-100"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Emergency Contact Person and Number:</label>
+              <input
+                type="text"
+                value={formData.emergencyContact}
+                onChange={(e) => setFormData({ ...formData, emergencyContact: e.target.value })}
+                disabled={safetyFormView === "view"}
+                className="w-full px-4 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-primary disabled:bg-gray-100"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Method Section */}
+        <div className="mb-8">
+          <h3 className="text-xl font-bold text-primary mb-4 pb-2 border-b-2 border-primary">Method</h3>
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="bg-primary/80 text-white">
+                <th className="border border-gray-300 p-2 text-left">Name</th>
+                <th className="border border-gray-300 p-2 w-40">Date</th>
+                <th className="border border-gray-300 p-2 w-24">Done?</th>
+              </tr>
+            </thead>
+            <tbody>
+              {formData.methodItems.map((item, index) => (
+                <tr key={item.id} className={index % 2 === 0 ? "bg-gray-50" : "bg-white"}>
+                  <td className="border border-gray-300 p-3">
+                    <div className="whitespace-pre-line">{`${index + 1}. ${item.name}`}</div>
+                  </td>
+                  <td className="border border-gray-300 p-2">
+                    <input
+                      type="date"
+                      value={item.date}
+                      onChange={(e) => {
+                        const newItems = formData.methodItems.map(i => i.id === item.id ? { ...i, date: e.target.value } : i)
+                        setFormData({ ...formData, methodItems: newItems })
+                      }}
+                      disabled={safetyFormView === "view"}
+                      className="w-full px-2 py-1 border rounded focus:ring-2 focus:ring-primary disabled:bg-gray-100"
+                    />
+                  </td>
+                  <td className="border border-gray-300 p-2 text-center">
+                    <input
+                      type="checkbox"
+                      checked={item.done}
+                      onChange={(e) => {
+                        const newItems = formData.methodItems.map(i => i.id === item.id ? { ...i, done: e.target.checked } : i)
+                        setFormData({ ...formData, methodItems: newItems })
+                      }}
+                      disabled={safetyFormView === "view"}
+                      className="w-5 h-5 cursor-pointer disabled:cursor-not-allowed"
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Hazards Section */}
+        <div className="mb-8">
+          <h3 className="text-xl font-bold text-primary mb-4 pb-2 border-b-2 border-primary">Hazards</h3>
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="bg-primary/80 text-white">
+                <th className="border border-gray-300 p-2 text-left">Name</th>
+                <th className="border border-gray-300 p-2 w-40">Date</th>
+                <th className="border border-gray-300 p-2 w-24">Done?</th>
+              </tr>
+            </thead>
+            <tbody>
+              {formData.hazardsItems.map((item, index) => (
+                <tr key={item.id} className={index % 2 === 0 ? "bg-gray-50" : "bg-white"}>
+                  <td className="border border-gray-300 p-3">
+                    <div className="whitespace-pre-line">{`${index + 1}. ${item.name}`}</div>
+                  </td>
+                  <td className="border border-gray-300 p-2">
+                    <input
+                      type="date"
+                      value={item.date}
+                      onChange={(e) => {
+                        const newItems = formData.hazardsItems.map(i => i.id === item.id ? { ...i, date: e.target.value } : i)
+                        setFormData({ ...formData, hazardsItems: newItems })
+                      }}
+                      disabled={safetyFormView === "view"}
+                      className="w-full px-2 py-1 border rounded focus:ring-2 focus:ring-primary disabled:bg-gray-100"
+                    />
+                  </td>
+                  <td className="border border-gray-300 p-2 text-center">
+                    <input
+                      type="checkbox"
+                      checked={item.done}
+                      onChange={(e) => {
+                        const newItems = formData.hazardsItems.map(i => i.id === item.id ? { ...i, done: e.target.checked } : i)
+                        setFormData({ ...formData, hazardsItems: newItems })
+                      }}
+                      disabled={safetyFormView === "view"}
+                      className="w-5 h-5 cursor-pointer disabled:cursor-not-allowed"
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Safety Measures Section */}
+        <div className="mb-8">
+          <h3 className="text-xl font-bold text-primary mb-4 pb-2 border-b-2 border-primary">Safety Measures</h3>
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="bg-primary/80 text-white">
+                <th className="border border-gray-300 p-2 text-left">Name</th>
+                <th className="border border-gray-300 p-2 w-40">Date</th>
+                <th className="border border-gray-300 p-2 w-24">Done?</th>
+              </tr>
+            </thead>
+            <tbody>
+              {formData.safetyMeasuresItems.map((item, index) => (
+                <tr key={item.id} className={index % 2 === 0 ? "bg-gray-50" : "bg-white"}>
+                  <td className="border border-gray-300 p-3">
+                    <div className="whitespace-pre-line">{`${index + 1}. ${item.name}`}</div>
+                  </td>
+                  <td className="border border-gray-300 p-2">
+                    <input
+                      type="date"
+                      value={item.date}
+                      onChange={(e) => {
+                        const newItems = formData.safetyMeasuresItems.map(i => i.id === item.id ? { ...i, date: e.target.value } : i)
+                        setFormData({ ...formData, safetyMeasuresItems: newItems })
+                      }}
+                      disabled={safetyFormView === "view"}
+                      className="w-full px-2 py-1 border rounded focus:ring-2 focus:ring-primary disabled:bg-gray-100"
+                    />
+                  </td>
+                  <td className="border border-gray-300 p-2 text-center">
+                    <input
+                      type="checkbox"
+                      checked={item.done}
+                      onChange={(e) => {
+                        const newItems = formData.safetyMeasuresItems.map(i => i.id === item.id ? { ...i, done: e.target.checked } : i)
+                        setFormData({ ...formData, safetyMeasuresItems: newItems })
+                      }}
+                      disabled={safetyFormView === "view"}
+                      className="w-5 h-5 cursor-pointer disabled:cursor-not-allowed"
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Signature */}
+        <div className="mb-8">
+          <h3 className="text-xl font-bold text-primary mb-4 pb-2 border-b-2 border-primary">Signature</h3>
+          <div className="bg-gray-50 p-6 rounded-lg border-2 border-gray-300">
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              Inductee Signature: <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={formData.signature}
+              onChange={(e) => setFormData({ ...formData, signature: e.target.value, signatureDate: new Date().toISOString() })}
+              disabled={safetyFormView === "view"}
+              placeholder="Type your full name as signature"
+              className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-primary text-xl disabled:bg-gray-100"
+              style={{ fontFamily: "'Brush Script MT', cursive" }}
+            />
+            {formData.signatureDate && (
+              <p className="text-sm text-gray-600 mt-2">
+                Signed on: {new Date(formData.signatureDate).toLocaleString()}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Buttons for Create Mode */}
+        {safetyFormView === "create" && (
+          <div className="flex justify-end gap-4 pt-6 border-t-2 border-gray-200">
+            <button
+              onClick={() => setSafetyFormView("list")}
+              className="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => {
+                if (!formData.fullName || !formData.signature) {
+                  alert("Please fill in Employee Name and Signature before saving")
+                  return
+                }
+                const newSubmission = {
+                  id: `form-${Date.now()}`,
+                  employeeName: formData.fullName,
+                  position: formData.position,
+                  completedDate: new Date().toISOString(),
+                  formData: formData,
+                  status: "completed"
+                }
+                const updated = [...safetyFormSubmissions, newSubmission]
+                setSafetyFormSubmissions(updated)
+                localStorage.setItem("safety_induction_forms", JSON.stringify(updated))
+                setSafetyFormView("list")
+                alert("Safety Induction Form saved successfully!")
+              }}
+              className="px-6 py-3 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors font-semibold flex items-center gap-2"
+            >
+              <i className="fas fa-save"></i>
+              Save Form
+            </button>
+          </div>
+        )}
+
+        {/* Back Button for View Mode */}
+        {safetyFormView === "view" && (
+          <div className="flex justify-start pt-6 border-t-2 border-gray-200">
+            <button
+              onClick={() => {
+                setSafetyFormView("list")
+                setSelectedFormSubmission(null)
+              }}
+              className="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-semibold"
+            >
+              <i className="fas fa-arrow-left mr-2"></i>
+              Back to List
+            </button>
+          </div>
+        )}
+      </div>
+    )}
+  </>
+
+)}
+  
+    
 
               {trainingView === "employees" && (
                 <div className="space-y-6">
@@ -2997,6 +3650,123 @@ return (
                 </div>
               </div>
 
+{/* 🔹 Existing Training Records */}
+<div>
+  <label className="block text-sm font-semibold text-foreground mb-2">
+    Existing Training Records
+  </label>
+
+  {(() => {
+    const recordsForEmployee =
+      trainingRecords?.filter(
+        (r) => r.employeeId === selectedEmployeeForTraining
+      ) || []
+
+    if (recordsForEmployee.length === 0) {
+      return (
+        <p className="text-sm text-muted-foreground">
+          No training records yet for this employee.
+        </p>
+      )
+    }
+
+    return (
+      <div className="space-y-2 max-h-48 overflow-y-auto border border-border rounded-lg p-3 bg-muted/40">
+        {recordsForEmployee.map((record) => {
+          const trainings =
+            record.trainingType === "document"
+              ? state.training.documents
+              : state.training.forms
+
+          const training = trainings.find((t) => t.id === record.trainingId)
+
+          return (
+            <div
+              key={record.id}
+              className="flex items-start justify-between gap-3 text-sm bg-background rounded-md px-3 py-2"
+            >
+              {/* Left: training info */}
+              <div>
+                <div className="font-semibold">
+                  {training?.title || "Unknown training"}
+                </div>
+
+                <div className="text-muted-foreground text-xs">
+                  Type: {record.trainingType === "document" ? "Document" : "Form"}
+                </div>
+
+                <div className="text-muted-foreground text-xs">
+                  Completed:{" "}
+                  {new Date(record.completedDate).toLocaleDateString()}
+                  {record.expiryDate && (
+                    <>
+                      {" • "}
+                      Expires:{" "}
+                      {new Date(record.expiryDate).toLocaleDateString()}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Right: actions */}
+              <div className="flex items-center gap-2">
+                {record.trainingType === "document" && training?.url && (
+                  <button
+                    onClick={() => {
+                      setSelectedNotice({
+                        id: training.id,
+                        title: training.title,
+                        url: training.url,
+                        pinned: false,
+                      })
+                      setOpenModal("notice-pdf")
+                    }}
+                    className="px-2 py-1 text-xs bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+                  >
+                    View
+                  </button>
+                )}
+
+                {canManageTrainingRecords && (
+                  <button
+                    onClick={() => handleDeleteTrainingRecord(record.id)}
+                    className="px-2 py-1 text-xs bg-destructive/10 text-destructive rounded-md hover:bg-destructive hover:text-destructive-foreground"
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  })()}
+</div>
+
+
+
+{/* 🔹 Training Type block stays exactly where it is */}
+<div>
+  <label className="block text-sm font-semibold text-foreground mb-2">
+    Training Type <span className="text-destructive">*</span>
+  </label>
+  <select
+    value={newTrainingRecordForm.trainingType}
+    onChange={(e) =>
+      setNewTrainingRecordForm({
+        ...newTrainingRecordForm,
+        trainingType: e.target.value as "document" | "form",
+        trainingId: "",
+      })
+    }
+    className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+  >
+    <option value="document">Training Document</option>
+    <option value="form">Training Form</option>
+  </select>
+</div>
+
               <div>
                 <label className="block text-sm font-semibold text-foreground mb-2">
                   Training Type <span className="text-destructive">*</span>
@@ -3063,29 +3833,7 @@ return (
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-semibold text-foreground mb-2">Score (Optional, %)</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={newTrainingRecordForm.score}
-                  onChange={(e) => setNewTrainingRecordForm({ ...newTrainingRecordForm, score: e.target.value })}
-                  placeholder="85"
-                  className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
 
-              <div>
-                <label className="block text-sm font-semibold text-foreground mb-2">Notes (Optional)</label>
-                <textarea
-                  value={newTrainingRecordForm.notes}
-                  onChange={(e) => setNewTrainingRecordForm({ ...newTrainingRecordForm, notes: e.target.value })}
-                  placeholder="Additional notes about this training..."
-                  rows={3}
-                  className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-none"
-                />
-              </div>
 
               <div className="flex gap-3 pt-2">
                 <button
@@ -3096,8 +3844,6 @@ return (
                       trainingType: "document",
                       completedDate: "",
                       expiryDate: "",
-                      score: "",
-                      notes: "",
                     })
                   }}
                   className="flex-1 px-4 py-3 bg-muted text-muted-foreground rounded-lg hover:bg-muted/80 transition-colors font-semibold"
@@ -3187,8 +3933,8 @@ return (
 )}
     </div>
   )
+  }
   
-}
 
 
 

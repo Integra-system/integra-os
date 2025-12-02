@@ -9,7 +9,7 @@ export async function GET() {
       return NextResponse.json({ timers: [] })
     }
 
-    const response = await fetch("https://api.fulcrumpro.com/api/v2/time-clock/timers", {
+   const response = await fetch("https://integrasystems.fulcrumpro.com/api/v2/time-clock/timers", {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",

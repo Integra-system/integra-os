@@ -15,7 +15,7 @@ export async function GET() {
 
   try {
     const jobsResponse = await fetch(
-      "https://api.fulcrumpro.com/api/v2/jobs?statuses=inProgress&statuses=scheduled&includeOperations=true",
+"https://integrasystems.fulcrumpro.com/api/v2/jobs?statuses=inProgress&statuses=scheduled&includeOperations=true",
       {
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -32,7 +32,7 @@ export async function GET() {
     const jobsData = await jobsResponse.json()
     console.log("[v0] [API] Fetched", jobsData.length || 0, "jobs from Fulcrum")
 
-    const timeClockResponse = await fetch("https://api.fulcrumpro.com/api/v2/time-clock/timers", {
+   const timeClockResponse = await fetch("https://integrasystems.fulcrumpro.com/api/v2/time-clock/timers", {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",

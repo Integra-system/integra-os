@@ -64,5 +64,59 @@
     "deviceName": "Device-45F715",
     "registeredAt": "2025-11-18T03:04:13.810Z",
     "lastSeen": "2025-11-18T03:04:13.810Z"
+  },
+  {
+    "deviceId": "device_1763933916385_kdjiyzt_qsx",
+    "deviceName": "Device-DXQY9B",
+    "registeredAt": "2025-11-23T21:38:36.720Z",
+    "lastSeen": "2025-11-23T21:38:36.720Z"
+  },
+  {
+    "deviceId": "device_1763934402295_vzv4jk5_aac",
+    "deviceName": "Device-QNLJ2Z",
+    "registeredAt": "2025-11-23T21:46:42.469Z",
+    "lastSeen": "2025-11-23T21:46:42.469Z"
+  },
+  {
+    "deviceId": "device_1763944234657_kfmel4w_vpl",
+    "deviceName": "Device-N3FR4D",
+    "registeredAt": "2025-11-24T00:30:34.846Z",
+    "lastSeen": "2025-11-24T00:30:34.846Z"
+  },
+  {
+    "deviceId": "device_1763944304905_or6j884_2x4",
+    "deviceName": "Device-VTLB6T",
+    "registeredAt": "2025-11-24T00:31:44.900Z",
+    "lastSeen": "2025-11-24T00:31:44.900Z"
+  },
+  {
+    "deviceId": "device_1764114402296_a54063u_bqa",
+    "deviceName": "Kiosk 1",
+    "registeredAt": "2025-11-25T23:46:42.699Z",
+    "lastSeen": "2025-11-25T23:46:42.699Z"
+  },
+  {
+    "deviceId": "device_1764115018261_jk19bua_5k9",
+    "deviceName": "Device-QBD3TQ",
+    "registeredAt": "2025-11-25T23:56:58.528Z",
+    "lastSeen": "2025-11-25T23:56:58.528Z"
+  },
+  {
+    "deviceId": "device_1764115889639_9vlhv0q_2x9",
+    "deviceName": "Device-B6FAV5",
+    "registeredAt": "2025-11-26T00:11:29.909Z",
+    "lastSeen": "2025-11-26T00:11:29.909Z"
+  },
+  {
+    "deviceId": "device_1764634197072_avd8cdf_bwq",
+    "deviceName": "Device-NVNQ5R",
+    "registeredAt": "2025-12-02T00:09:57.385Z",
+    "lastSeen": "2025-12-02T00:09:57.385Z"
+  },
+  {
+    "deviceId": "device_1764635229271_58x2l84_6pm",
+    "deviceName": "Device-BT83TM",
+    "registeredAt": "2025-12-02T00:27:09.708Z",
+    "lastSeen": "2025-12-02T00:27:09.708Z"
   }
 ]

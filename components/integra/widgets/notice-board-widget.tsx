@@ -22,10 +22,11 @@ export function NoticeBoardWidget({
   return (
     <div className="widget-container p-0 h-full min-h-0 flex flex-col overflow-hidden">
 
-      <div className="flex items-center justify-between gap-2 p-4 bg-muted flex-shrink-0">
+      {/* Header */}
+      <div className="flex items-center justify-between px-3 py-2 bg-muted/50 border-b border-border/30 flex-shrink-0">
         <div className="flex items-center gap-2">
-          <i className={`fas fa-thumbtack ${iconColor}`}></i>
-          <span className="font-semibold">Notice Board</span>
+          <i className={`fas fa-thumbtack text-sm ${iconColor}`} />
+          <span className="font-semibold text-sm">Notice Board</span>
         </div>
         {canManage && onManageClick && (
           <button
@@ -33,37 +34,36 @@ export function NoticeBoardWidget({
               e.stopPropagation()
               onManageClick()
             }}
-            className="touch-target touch-feedback p-2 hover:bg-primary/10 rounded-lg transition-colors text-muted-foreground hover:text-primary"
+            className="p-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10 transition"
             title="Manage notices"
           >
-            <i className="fas fa-cog text-lg"></i>
+            <i className="fas fa-cog text-sm" />
           </button>
         )}
       </div>
-      <div className="bg-[#D2B48C] bg-[url('data:image/svg+xml,%3Csvg width=40 height=40 viewBox=0 0 40 40 xmlns=http://www.w3.org/2000/svg%3E%3Cg fill=%239C6E3C fillOpacity=0.2 fillRule=evenodd%3E%3Cpath d=M0 40L40 0H20L0 20M40 40V20L20 40/%3E%3C/g%3E%3C/svg%3E')] p-4 flex-1 min-h-0 grid grid-cols-2 gap-4 overflow-y-auto">
+
+      {/* Content */}
+      <div className="flex-1 min-h-0 p-3 bg-background/80 grid grid-cols-1 md:grid-cols-2 gap-3 overflow-y-auto">
 
         {pinnedNotices.length === 0 ? (
-          <div className="col-span-2 flex items-center justify-center text-center text-muted-foreground p-4">
-            <div>
-              <i className="fas fa-thumbtack text-4xl mb-2 block opacity-50"></i>
-              <p className="text-sm">No pinned notices</p>
-              {canManage && <p className="text-xs mt-1">Click the settings icon to add notices</p>}
-            </div>
+          <div className="col-span-2 flex flex-col items-center justify-center text-sm text-muted-foreground py-4">
+            <i className="fas fa-thumbtack text-xl mb-1 opacity-40" />
+            No pinned notices
           </div>
         ) : (
-          pinnedNotices.map((notice, index) => (
+          pinnedNotices.map((notice) => (
             <div
               key={notice.id}
               onClick={() => onNoticeClick(notice)}
-              className={`cursor-pointer bg-yellow-100 text-black shadow-lg p-4 relative transition-all hover:scale-105 hover:rotate-0 hover:z-10 ${
-                index % 2 === 0 ? "rotate-[-2deg]" : "rotate-[2deg]"
-              } ${index % 3 === 0 ? "rotate-[-3deg]" : ""}`}
+              className="cursor-pointer bg-white/85 backdrop-blur-sm border border-border/40 rounded-lg px-3 py-2 shadow-sm hover:shadow-md transition-all hover:border-border"
             >
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 w-4 h-4 bg-destructive rounded-full shadow-md border-2 border-white"></div>
-              <p className="mt-4 text-center font-semibold text-sm leading-tight">{notice.title}</p>
+              <p className="text-xs font-medium text-foreground leading-tight line-clamp-2">
+                {notice.title}
+              </p>
             </div>
           ))
         )}
+
       </div>
     </div>
   )
