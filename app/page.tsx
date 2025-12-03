@@ -133,6 +133,7 @@ const [formData, setFormData] = useState({
   icon: "fa-globe",
   iconType: "fontawesome" as "fontawesome" | "image", // NEW
   iconImage: "" as string, // NEW - for base64 image
+  iconSize: 96,
   description: "",
   type: "app" as "app" | "local",
 })
@@ -155,12 +156,6 @@ const [formData, setFormData] = useState({
     lastChecked: null,
   })
 
-// --- Personal Layout for Shop Floor Users ---
-const [personalLayout, setPersonalLayout] = useState<LayoutItem[]>(() => {
-  if (typeof window === 'undefined') return []
-  const saved = localStorage.getItem("integra_personal_layout")
-  return saved ? JSON.parse(saved) : []
-})
 
   // --- Theme Customization State ---
 const [theme, setTheme] = useState(() => {
@@ -803,14 +798,9 @@ const handleFirstTimeSetup = async () => {
   const isAdmin = state.currentUser.role === "administrator"
   const canManageTraining = state.currentUser.role === "administrator" || state.currentUser.role === "manager"
   const roleForLayout = state.editingLayoutForRole || state.currentUser.role
-const layoutItems =
-  state.currentUser.role === "shop_floor"
-    ? personalLayout.length > 0
-      ? personalLayout
-      : state.layouts.shop_floor
-    : isEditingMainBoard
-      ? editingLayout
-      : state.layouts[roleForLayout] || [];
+const layoutItems = isEditingMainBoard
+  ? editingLayout
+  : state.layouts[roleForLayout] || [];
 
 
   const handleUserChange = (role: string) => {
@@ -986,21 +976,33 @@ const handleRemoveNotice = async (noticeId: string) => {
     const newLayout = state.layouts[role] || []
     setEditingLayout(JSON.parse(JSON.stringify(newLayout))) // Deep copy
   }
-
-  const handleSaveLayout = () => {
-    const roleToEdit = state.editingLayoutForRole || state.currentUser.role
-    setState({
-      ...state,
-      layouts: {
-        ...state.layouts,
-        [roleToEdit]: editingLayout,
-      },
-      editingLayoutForRole: null, // Clear editingLayoutForRole after saving
-    })
-    setIsEditingMainBoard(false)
-    setEditingLayout([])
+const handleSaveLayout = async () => {
+  const roleToEdit = state.editingLayoutForRole || state.currentUser.role
+  
+  const updatedState = {
+    ...state,
+    layouts: {
+      ...state.layouts,
+      [roleToEdit]: editingLayout,
+    },
+    editingLayoutForRole: null,
   }
-
+  
+  // Save to local state
+  setState(updatedState)
+  
+  // Save to API
+  try {
+    await apiClient.saveState(updatedState)
+    console.log('Layout saved successfully')
+  } catch (error) {
+    console.error('Failed to save layout:', error)
+    alert('Failed to save layout changes. Please try again.')
+  }
+  
+  setIsEditingMainBoard(false)
+  setEditingLayout([])
+}
   const handleCancelLayoutEdit = () => {
     setState({ ...state, editingLayoutForRole: null }) // Clear editingLayoutForRole on cancel
     setIsEditingMainBoard(false)
@@ -1024,18 +1026,9 @@ const handleMainBoardDragLeave = () => {
 const handleMainBoardDrop = (targetIndex: number) => {
   if (draggedItemId === null) return
 
-  // Choose which layout to modify
-  let currentLayout
-  
-  if (state.currentUser.role === "shop_floor") {
-    // If personal layout is empty, initialize from default shop_floor layout
-    currentLayout = personalLayout.length > 0 ? personalLayout : state.layouts.shop_floor
-  } else if (isEditingMainBoard) {
-    currentLayout = editingLayout
-  } else {
-    // NOT in edit mode - use the actual displayed layout
-    currentLayout = state.layouts[state.currentUser.role]
-  }
+  const currentLayout = isEditingMainBoard 
+    ? editingLayout 
+    : state.layouts[state.currentUser.role]
 
   const draggedIndex = currentLayout.findIndex((item) => item.id === draggedItemId)
   if (draggedIndex === -1) return
@@ -1044,15 +1037,9 @@ const handleMainBoardDrop = (targetIndex: number) => {
   const [draggedItem] = newLayout.splice(draggedIndex, 1)
   newLayout.splice(targetIndex, 0, draggedItem)
 
-  // Save the new layout to correct state + persist
-  if (state.currentUser.role === "shop_floor") {
-    setPersonalLayout(newLayout)
-    localStorage.setItem("integra_personal_layout", JSON.stringify(newLayout))
-  } else if (isEditingMainBoard) {
-    // In edit mode - save to editing layout
+  if (isEditingMainBoard) {
     setEditingLayout(newLayout)
   } else {
-    // NOT in edit mode - save directly to state.layouts
     setState({
       ...state,
       layouts: {
@@ -1065,6 +1052,7 @@ const handleMainBoardDrop = (targetIndex: number) => {
   setDraggedItemId(null)
   setDraggedOverIndex(null)
 }
+
 const handleMainBoardDragEnd = () => {
   setDraggedItemId(null)
   setDraggedOverIndex(null)
@@ -1099,25 +1087,7 @@ const handleAddToLayout = (appId: string) => {
 
   // Add to current editing layout
   setEditingLayout((prev) => [...prev, newItem])
-
-  // Also add to ALL other role layouts
-  setState({
-    ...state,
-    layouts: {
-      ...state.layouts,
-      administrator: state.layouts.administrator.some(item => item.id === appId) 
-        ? state.layouts.administrator 
-        : [...state.layouts.administrator, newItem],
-      manager: state.layouts.manager.some(item => item.id === appId)
-        ? state.layouts.manager
-        : [...state.layouts.manager, newItem],
-      shop_floor: state.layouts.shop_floor.some(item => item.id === appId)
-        ? state.layouts.shop_floor
-        : [...state.layouts.shop_floor, newItem],
-    },
-  })
 }
-
   const handleRemoveFromLayout = (itemId: string) => {
     setEditingLayout((prev) => prev.filter((item) => item.id !== itemId))
   }
@@ -1143,6 +1113,7 @@ const handleAddToLayout = (appId: string) => {
     name: customAppForm.name,
     icon: customAppForm.iconType === "fontawesome" ? customAppForm.icon : "", // FontAwesome class OR empty
     iconType: customAppForm.iconType, // NEW: "fontawesome" or "image"
+    iconSize: customAppForm.iconSize || 96,
     customIcon: customAppForm.iconType === "image" ? customAppForm.iconImage : null, // NEW: base64 image OR null
     url: customAppForm.url,
     description: customAppForm.description,
@@ -1314,15 +1285,25 @@ return (
         ${isEditingMainBoard ? "ring-2 ring-primary/20 hover:ring-primary/40" : ""}
       `}
     >
-      <div className="h-full p-4 flex flex-col items-center justify-center gap-3 text-center">
-        <div className={`w-14 h-14 rounded-full bg-secondary flex items-center justify-center flex-shrink-0 transition-transform ${
-          isEditingMainBoard ? "group-hover:scale-110" : ""
-        }`}>
-          {app.customIcon ? (
-            <img src={app.customIcon} alt={app.name} className="w-10 h-10 object-contain" />
-          ) : (
-            <i className={`fas ${app.icon || "fa-globe"} ${state.config.iconColor} text-2xl`}></i>
-          )}
+<div className="h-full p-2 flex flex-col items-center justify-center gap-1 text-center">
+       <div 
+  style={{ 
+    width: `${(app.iconSize || 96) + 16}px`, 
+    height: `${(app.iconSize || 96) + 16}px` 
+  }}
+  className={`rounded-full bg-secondary flex items-center justify-center flex-shrink-0 transition-transform ${
+    isEditingMainBoard ? "group-hover:scale-110" : ""
+  }`}>
+         {app.customIcon ? (
+  <img 
+    src={app.customIcon} 
+    alt={app.name} 
+    style={{ width: `${app.iconSize || 96}px`, height: `${app.iconSize || 96}px` }}
+    className="object-contain" 
+  />
+) : (
+  <i className={`fas ${app.icon || "fa-globe"} ${state.config.iconColor} text-2xl`}></i>
+)}
         </div>
         <span className="font-semibold text-sm text-foreground leading-tight line-clamp-2 px-1">{app.name}</span>
       </div>
@@ -1994,19 +1975,51 @@ return (
         className="hidden"
       />
     </label>
-    {customAppForm.iconImage && (
-      <div className="w-16 h-16 bg-secondary rounded-lg flex items-center justify-center overflow-hidden">
-        <img
-          src={customAppForm.iconImage}
-          alt="Icon preview"
-          className="w-12 h-12 object-contain"
-        />
-      </div>
-    )}
+   {customAppForm.iconImage && (
+  <div className="bg-secondary rounded-lg flex items-center justify-center overflow-hidden p-2" 
+       style={{ 
+         width: `${(customAppForm.iconSize || 96) + 16}px`, 
+         height: `${(customAppForm.iconSize || 96) + 16}px` 
+       }}>
+    <img
+      src={customAppForm.iconImage}
+      alt="Icon preview"
+      style={{ 
+        width: `${customAppForm.iconSize || 96}px`, 
+        height: `${customAppForm.iconSize || 96}px` 
+      }}
+      className="object-contain"
+    />
+  </div>
+)}
   </div>
       <p className="text-xs text-muted-foreground mt-2">
         Upload a square image (recommended 256x256px or similar). PNG with transparency works best.
       </p>
+      {customAppForm.iconImage && (
+  <div className="mt-4 space-y-2">
+    <label className="text-sm font-medium">
+      Icon Size: {customAppForm.iconSize || 48}px
+    </label>
+    <input
+      type="range"
+      min="64"
+      max="256"
+      value={customAppForm.iconSize || 96}
+      onChange={(e) => {
+        setCustomAppForm({
+          ...customAppForm,
+          iconSize: parseInt(e.target.value),
+        })
+      }}
+      className="w-full"
+    />
+    <div className="flex justify-between text-xs text-muted-foreground">
+      <span>64px (Small)</span>
+      <span>256px (Large)</span>
+    </div>
+  </div>
+)}
     </>
   )}
 </div>
@@ -2021,6 +2034,7 @@ return (
         icon: "fa-globe",
         iconType: "fontawesome",
         iconImage: "",
+        iconSize: 96, 
         description: "",
         type: "app",
       })
@@ -2084,15 +2098,16 @@ return (
     }}
     className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center flex-shrink-0 overflow-hidden"
   >
-    {app.customIcon ? (
-      <img
-        src={app.customIcon}
-        alt={app.name}
-        className="w-10 h-10 object-contain rounded-md"
-      />
-    ) : (
-      <i className={`fas ${app.icon || "fa-globe"} ${state.config.iconColor} text-xl`}></i>
-    )}
+   {app.customIcon ? (
+  <img
+    src={app.customIcon}
+    alt={app.name}
+    style={{ width: `${app.iconSize || 96}px`, height: `${app.iconSize || 96}px` }}
+    className="object-contain rounded-md"
+  />
+) : (
+  <i className={`fas ${app.icon || "fa-globe"} ${state.config.iconColor} text-xl`}></i>
+)}
   </div>
 
                                   <div
