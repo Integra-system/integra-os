@@ -1,13 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { writeFile, readFile } from 'fs/promises'
+import { writeFile, readFile, mkdir } from 'fs/promises'
 import path from 'path'
+import os from 'os'
+import { existsSync } from 'fs'
+
+// Get writable user data directory
+function getUserDataPath() {
+  if (process.env.USER_DATA_PATH) {
+    return process.env.USER_DATA_PATH
+  }
+  return path.join(os.homedir(), '.integraos')
+}
 
 export async function GET() {
   try {
-    const configPath = path.join(process.cwd(), 'public', 'logo-config.json')
+    const userDataPath = getUserDataPath()
+    const configPath = path.join(userDataPath, 'logo-config.json')
+    
+    if (!existsSync(configPath)) {
+      // Return default config if file doesn't exist
+      return NextResponse.json({
+        logoPath: '/integra-logo.png',
+        width: 240,
+        height: 240,
+        alt: 'Company Logo'
+      })
+    }
+    
     const data = await readFile(configPath, 'utf-8')
     return NextResponse.json(JSON.parse(data))
   } catch (error) {
+    console.error('Failed to read config:', error)
     return NextResponse.json(
       { error: 'Failed to read config' },
       { status: 500 }
@@ -23,9 +46,19 @@ export async function POST(request: NextRequest) {
     const height = formData.get('height') as string
     const alt = formData.get('alt') as string
 
-    const configPath = path.join(process.cwd(), 'public', 'logo-config.json')
+    const userDataPath = getUserDataPath()
+    const uploadsDir = path.join(userDataPath, 'uploads')
+    const configPath = path.join(userDataPath, 'logo-config.json')
     
-    // CRITICAL FIX: Read existing config first to preserve logoPath
+    // Ensure directories exist
+    if (!existsSync(userDataPath)) {
+      await mkdir(userDataPath, { recursive: true })
+    }
+    if (!existsSync(uploadsDir)) {
+      await mkdir(uploadsDir, { recursive: true })
+    }
+    
+    // Read existing config
     let existingConfig = {
       logoPath: '/integra-logo.png',
       width: 240,
@@ -40,21 +73,23 @@ export async function POST(request: NextRequest) {
       // Config doesn't exist yet, use defaults
     }
     
-    let logoPath = existingConfig.logoPath // Start with existing logo path
+    let logoPath = existingConfig.logoPath
     
-    // If a new file was uploaded, save it and update path
+    // If a new file was uploaded, save it
     if (file && file.size > 0) {
       const bytes = await file.arrayBuffer()
       const buffer = Buffer.from(bytes)
       
       const fileName = `logo-${Date.now()}.png`
-      const filePath = path.join(process.cwd(), 'public', fileName)
+      const filePath = path.join(uploadsDir, fileName)
       
       await writeFile(filePath, buffer)
-      logoPath = `/${fileName}`
+      
+      // Return path accessible via API
+      logoPath = `/api/uploads/${fileName}`
     }
     
-    // Update config (preserves existing logoPath if no new file uploaded)
+    // Update config
     const config = {
       logoPath,
       width: parseInt(width) || 240,

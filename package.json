@@ -105,6 +105,16 @@
       "server.js",
       "package.json"
     ],
+    "asarUnpack": [
+    "node_modules/**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "node_modules",
+      "to": "app/node_modules",
+      "filter": ["**/*"]
+    }
+  ],
     "win": {
       "target": [
         "nsis"
