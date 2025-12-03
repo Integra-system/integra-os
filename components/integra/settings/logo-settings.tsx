@@ -6,7 +6,6 @@ import Image from 'next/image'
 interface LogoConfig {
   logoPath: string
   width: number
-  height: number
   alt: string
 }
 
@@ -14,7 +13,6 @@ export function LogoSettings() {
   const [config, setConfig] = useState<LogoConfig>({
     logoPath: '/integra-logo.png',
     width: 240,
-    height: 240,
     alt: 'Company Logo'
   })
   const [preview, setPreview] = useState<string | null>(null)
@@ -53,11 +51,7 @@ export function LogoSettings() {
 
     try {
       const formData = new FormData(e.currentTarget)
-      
-      // CRITICAL FIX: Explicitly set the current state values
-      // This ensures we're always sending the latest width/height
       formData.set('width', config.width.toString())
-      formData.set('height', config.height.toString())
       formData.set('alt', config.alt)
       
       const res = await fetch('/api/logo-settings', {
@@ -97,7 +91,7 @@ export function LogoSettings() {
               src={preview || config.logoPath} 
               alt={config.alt}
               width={config.width}
-              height={config.height}
+              height={config.width}
               className="object-contain"
             />
           </div>
@@ -125,10 +119,10 @@ export function LogoSettings() {
           </p>
         </div>
 
-        {/* Width */}
+        {/* Width Only */}
         <div>
           <label className="block text-sm font-semibold mb-2">
-            Width (pixels)
+            Logo Size (pixels)
           </label>
           <input
             type="number"
@@ -146,45 +140,6 @@ export function LogoSettings() {
             min="50"
             max="500"
             className="w-full mt-2"
-          />
-        </div>
-
-        {/* Height */}
-        <div>
-          <label className="block text-sm font-semibold mb-2">
-            Height (pixels)
-          </label>
-          <input
-            type="number"
-            name="height"
-            value={config.height}
-            onChange={(e) => setConfig({ ...config, height: parseInt(e.target.value) || 240 })}
-            min="50"
-            max="500"
-            className="w-full px-4 py-2 border border-border rounded-lg"
-          />
-          <input
-            type="range"
-            value={config.height}
-            onChange={(e) => setConfig({ ...config, height: parseInt(e.target.value) })}
-            min="50"
-            max="500"
-            className="w-full mt-2"
-          />
-        </div>
-
-        {/* Alt Text */}
-        <div>
-          <label className="block text-sm font-semibold mb-2">
-            Alt Text (for accessibility)
-          </label>
-          <input
-            type="text"
-            name="alt"
-            value={config.alt}
-            onChange={(e) => setConfig({ ...config, alt: e.target.value })}
-            className="w-full px-4 py-2 border border-border rounded-lg"
-            placeholder="Company Logo"
           />
         </div>
 

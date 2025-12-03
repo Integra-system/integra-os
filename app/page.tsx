@@ -1608,48 +1608,72 @@ return (
     <LogoSettings />
   </div>
 )}
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-sm font-semibold text-foreground mb-2">Device Name</label>
-                    <input
-                      type="text"
-                      value={localStorage.getItem("integra_device_name") || ""}
-                      onChange={(e) => {
-                        const newName = e.target.value
-                        localStorage.setItem("integra_device_name", newName)
-                        const deviceId = localStorage.getItem("integra_device_id")
-                        if (deviceId) {
-                          apiClient.updateDeviceName(deviceId, newName)
-                        }
-                      }}
-                      className="w-full px-4 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                      placeholder="Enter device name"
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">
-                      <i className="fas fa-info-circle mr-1"></i>
-                      This name identifies this device on the network
-                    </p>
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    <div className="flex items-center gap-2">
-                      <i className="fas fa-fingerprint"></i>
-                      <span>Device ID: {localStorage.getItem("integra_device_id")?.substring(0, 20)}...</span>
-                    </div>
-                  </div>
-                  <div className="pt-3 border-t border-border">
-                    <button
-                      onClick={handleResetDevice}
-                      className="w-full px-4 py-3 bg-destructive/10 text-destructive border border-destructive/20 rounded-lg hover:bg-destructive/20 transition-colors font-semibold flex items-center justify-center gap-2"
-                    >
-                      <i className="fas fa-redo"></i>
-                      Reset Device Registration
-                    </button>
-                    <p className="text-xs text-muted-foreground mt-2 text-center">
-                      <i className="fas fa-exclamation-triangle mr-1"></i>
-                      This will clear device settings and show the setup screen again
-                    </p>
-                  </div>
-                </div>
+        <div className="space-y-6">
+  {/* Device Name */}
+  <div className="bg-background/50 backdrop-blur-sm p-5 rounded-xl border border-border hover:border-primary/50 transition-all">
+    <label className="block text-sm font-bold text-foreground mb-3 flex items-center gap-2">
+      <i className="fas fa-tag text-primary"></i>
+      Device Name
+    </label>
+    <input
+  type="text"
+  defaultValue={localStorage.getItem("integra_device_name") || ""}
+  onBlur={(e) => {
+    const newName = e.target.value
+    localStorage.setItem("integra_device_name", newName)
+    const deviceId = localStorage.getItem("integra_device_id")
+    if (deviceId) {
+      apiClient.updateDeviceName(deviceId, newName)
+    }
+  }}
+  onKeyDown={(e) => {
+    if (e.key === "Enter") {
+      e.currentTarget.blur()
+    }
+  }}
+  className="w-full px-4 py-3 bg-background border-2 border-border rounded-xl text-foreground text-lg font-medium focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
+  placeholder="Enter device name"
+/>
+    <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
+      <i className="fas fa-info-circle"></i>
+      This name identifies this device on the network
+    </p>
+  </div>
+
+  {/* Device ID */}
+  <div className="bg-background/50 backdrop-blur-sm p-5 rounded-xl border border-border">
+    <div className="flex items-center gap-3">
+      <div className="p-2 bg-primary/10 rounded-lg">
+        <i className="fas fa-fingerprint text-primary text-xl"></i>
+      </div>
+      <div className="flex-1">
+        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+          Device ID
+        </div>
+        <code className="text-sm text-foreground font-mono bg-muted px-3 py-1 rounded-lg">
+          {localStorage.getItem("integra_device_id")?.substring(0, 24)}...
+        </code>
+      </div>
+    </div>
+  </div>
+
+  {/* Reset Button */}
+  <div className="pt-4 border-t-2 border-border">
+    <button
+      onClick={handleResetDevice}
+      className="w-full px-6 py-4 bg-gradient-to-r from-red-500/10 to-red-600/10 text-red-600 dark:text-red-400 border-2 border-red-500/30 rounded-xl hover:from-red-500/20 hover:to-red-600/20 hover:border-red-500/50 transition-all font-bold text-base flex items-center justify-center gap-3 group shadow-sm hover:shadow-md"
+    >
+      <div className="p-2 bg-red-500/20 rounded-lg group-hover:scale-110 transition-transform">
+        <i className="fas fa-redo text-lg"></i>
+      </div>
+      <span>Reset Device Registration</span>
+    </button>
+    <p className="text-xs text-center text-muted-foreground mt-3 flex items-center justify-center gap-2">
+      <i className="fas fa-exclamation-triangle text-yellow-600"></i>
+      This will clear device settings and show the setup screen again
+    </p>
+  </div>
+</div>
               </div>
 
               <div>
