@@ -396,21 +396,14 @@
         }
       },
       {
-        "id": "weather_widget",
-        "size": {
-          "col": 2,
-          "row": 2
-        }
-      },
-      {
-        "id": "notice_widget",
-        "size": {
-          "col": 2,
-          "row": 2
-        }
-      },
-      {
         "id": "purchasing",
+        "size": {
+          "col": 1,
+          "row": 1
+        }
+      },
+      {
+        "id": "custom_1764116597348",
         "size": {
           "col": 1,
           "row": 1
@@ -424,10 +417,17 @@
         }
       },
       {
-        "id": "custom_1764116597348",
+        "id": "weather_widget",
         "size": {
-          "col": 1,
-          "row": 1
+          "col": 2,
+          "row": 2
+        }
+      },
+      {
+        "id": "notice_widget",
+        "size": {
+          "col": 2,
+          "row": 2
         }
       }
     ]
@@ -626,32 +626,7 @@
     "Welcome to Integra Systems OS!",
     "Q3 Safety review meeting is scheduled for next Friday."
   ],
-  "noticeBoardItems": [
-    {
-      "id": "notice_1763957952537",
-      "title": "randomf f",
-      "url": "/uploads/pdfs/1763957952535_vnh02ci84tk.pdf",
-      "pinned": true
-    },
-    {
-      "id": "notice_1763958173037",
-      "title": "de",
-      "url": "/uploads/pdfs/1763958173029_wkbl2j0c0qh.pdf",
-      "pinned": true
-    },
-    {
-      "id": "notice_1763958204669",
-      "title": "de",
-      "url": "/uploads/pdfs/1763958204663_7u1gf8g3lyc.pdf",
-      "pinned": true
-    },
-    {
-      "id": "notice_1763958217341",
-      "title": "dfdf",
-      "url": "/uploads/pdfs/1763958217335_l5uny7zy8h.pdf",
-      "pinned": true
-    }
-  ],
+  "noticeBoardItems": [],
   "training": {
     "documents": [],
     "forms": [
@@ -722,6 +697,6 @@
       }
     ]
   },
-  "lastModified": 1764635239148,
+  "lastModified": 1764734244367,
   "modifiedBy": "device_1764635229271_58x2l84_6pm"
 }
