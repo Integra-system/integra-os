@@ -15,13 +15,11 @@ interface HeaderProps {
   canManage: boolean
   isAdmin: boolean
   onOpenTimeClock: () => void
-}
-
-interface LogoConfig {
-  logoPath: string
-  width: number
-  height: number
-  alt: string
+  theme?: {  
+    logo?: string
+    logoWidth?: number
+    logoAlt?: string
+  }
 }
 
 export function IntegraHeader({
@@ -36,14 +34,9 @@ export function IntegraHeader({
   canManage,
   isAdmin,
   onOpenTimeClock,
+  theme,  // ✅ ADD THIS
 }: HeaderProps) {
   const [time, setTime] = useState("")
-  const [logoConfig, setLogoConfig] = useState<LogoConfig>({
-    logoPath: "/integra-logo.png",
-    width: 240,
-    height: 240,
-    alt: "Integra Systems"
-  })
 
   useEffect(() => {
     const updateClock = () => {
@@ -57,26 +50,14 @@ export function IntegraHeader({
     return () => clearInterval(interval)
   }, [])
 
-  useEffect(() => {
-    // Fetch logo config
-    fetch('/api/logo-settings')
-      .then(res => res.json())
-      .then(data => setLogoConfig(data))
-      .catch(err => console.error('Failed to load logo config:', err))
-  }, [])
-
-  const handleRefresh = () => {
-    window.location.reload()
-  }
-
   return (
     <header className="bg-card border-b border-border px-6 py-5 flex items-center justify-between flex-shrink-0 z-20 shadow-sm">
       <div className="flex items-center gap-4">
         <Image 
-          src={logoConfig.logoPath} 
-          alt={logoConfig.alt} 
-          width={logoConfig.width} 
-          height={logoConfig.height} 
+          src={theme?.logo || '/integra-logo.png'} 
+          alt={theme?.logoAlt || 'Integra Systems'} 
+          width={theme?.logoWidth || 240} 
+          height={theme?.logoWidth || 240} 
           className="object-contain" 
         />
       </div>

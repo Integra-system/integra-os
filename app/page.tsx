@@ -13,7 +13,7 @@ import { CommunicationApp } from "@/components/integra/communication-app"
 import { ServerConfig } from "@/components/integra/server-config"
 import { getDefaultState, type IntegraState, type App, type Notice, type LayoutItem } from "@/lib/integra-state"
 import { apiClient } from "@/lib/api-client"
-import { LogoSettings } from "@/components/integra/settings/logo-settings"
+import { LogoSettingsSynced } from "@/components/integra/settings/logo-settings-synced"  // ✅ ADD
 
 
 
@@ -157,32 +157,7 @@ const [formData, setFormData] = useState({
   })
 
 
-  // --- Theme Customization State ---
-const [theme, setTheme] = useState(() => {
-  if (typeof window === 'undefined') {
-    return {
-      primary: "#0067b8",
-      secondary: "#ffffff",
-      accent: "#e0f0ff",
-      background: "#f5f9ff",
-      text: "#1a1a1a",
-      font: "Inter, sans-serif",
-      logo: "/assets/integra-logo.png",
-    }
-  }
-  const saved = localStorage.getItem("integra_theme")
-  return saved
-    ? JSON.parse(saved)
-    : {
-        primary: "#0067b8",
-        secondary: "#ffffff",
-        accent: "#e0f0ff",
-        background: "#f5f9ff",
-        text: "#1a1a1a",
-        font: "Inter, sans-serif",
-        logo: "/assets/integra-logo.png",
-      }
-})
+
   // --- Training Module State ---
   const [employees, setEmployees] = useState<any[]>([])
   const [trainingRecords, setTrainingRecords] = useState<any[]>([])
@@ -226,7 +201,8 @@ const [theme, setTheme] = useState(() => {
 
 
 useEffect(() => {
-  // Map React theme keys to your actual CSS variables
+  if (!state?.theme) return
+
   const cssVarMap: Record<string, string> = {
     primary: "--primary",
     secondary: "--secondary",
@@ -235,17 +211,14 @@ useEffect(() => {
     text: "--foreground",
     font: "--font-sans",
     logo: "--logo-url",
+    headerColor: "--header-color"
   }
 
-  Object.entries(theme).forEach(([key, value]) => {
+  Object.entries(state.theme).forEach(([key, value]) => {
     const cssVar = cssVarMap[key]
     if (cssVar) document.documentElement.style.setProperty(cssVar, value)
   })
-
-  localStorage.setItem("integra_theme", JSON.stringify(theme))
-}, [theme])
-
-
+}, [state?.theme])  // ✅ No localStorage.setItem!
 
   useEffect(() => {
     if (openModal === "training" && serverConnected) {
@@ -307,6 +280,12 @@ const loadFromServer = async () => {
   if (isConnected) {
     const serverState = await apiClient.getState()
     if (serverState) {
+      console.log("[v0] Loading state from server:", {
+        serverTimestamp: serverState.lastModified,
+        customApps: serverState.allAvailableApps.filter(a => a.isCustom).length,
+        notices: serverState.noticeBoardItems.length
+      })
+      
       const restoredUser = serverState.users[lastUserRole] || serverState.users.shop_floor
       
       setState({
@@ -404,17 +383,30 @@ const handleFirstTimeSetup = async () => {
             isNewer: serverState.lastModified > lastSyncedTimestamp,
             isDifferentDevice: serverState.modifiedBy !== deviceId,
           })
-
-          if (serverState.lastModified > lastSyncedTimestamp && serverState.modifiedBy !== deviceId) {
-            console.log("[v0] ✅ Syncing state from server - updated by:", serverState.modifiedBy)
-            setState((prevState) => ({
-              ...serverState,
-              currentUser: prevState?.currentUser || serverState.users.shop_floor,
-              editingLayoutForRole: prevState?.editingLayoutForRole || null,
-              pendingRoleChange: prevState?.pendingRoleChange || null,
-            }))
-            setLastSyncedTimestamp(serverState.lastModified)
-          } else if (serverState.lastModified > lastSyncedTimestamp) {
+if (serverState.lastModified > lastSyncedTimestamp && serverState.modifiedBy !== deviceId) {
+  console.log("[v0] ✅ Syncing state from server - updated by:", serverState.modifiedBy)
+  console.log("[v0] Server timestamp:", serverState.lastModified, "Local timestamp:", lastSyncedTimestamp)
+  
+  setState((prevState) => {
+    if (!prevState) return serverState
+    
+    // CRITICAL: Only sync if we haven't made recent changes
+    const timeSinceLastSave = Date.now() - lastSyncedTimestamp
+    if (timeSinceLastSave < 5000) {
+      console.log("[v0] ⏭️ Skipping sync - recent local changes detected")
+      return prevState
+    }
+    
+    return {
+      ...serverState,
+      currentUser: prevState.currentUser,
+      editingLayoutForRole: prevState.editingLayoutForRole,
+      pendingRoleChange: prevState.pendingRoleChange,
+    }
+  })
+  
+  setLastSyncedTimestamp(serverState.lastModified)
+} else if (serverState.lastModified > lastSyncedTimestamp) {
             console.log("[v0] ⏭️ Skipping sync - change was from this device")
           } else {
             console.log("[v0] ⏭️ Skipping sync - local state is up to date")
@@ -434,36 +426,41 @@ const handleFirstTimeSetup = async () => {
     }
   }, [serverConnected, state, lastSyncedTimestamp, isSyncing])
 
-  useEffect(() => {
-    // Debounce save by 500ms
-    if (!state || !serverConnected) return
+useEffect(() => {
+  // Save immediately - NO debounce delay
+  if (!state || !serverConnected) return
 
-    // Clear existing timeout
+  // Clear existing timeout
+  if (saveTimeoutRef.current) {
+    clearTimeout(saveTimeoutRef.current)
+  }
+
+  saveTimeoutRef.current = setTimeout(async () => {
+    console.log("[v0] 💾 Saving state to server...", {
+      customApps: state.allAvailableApps.filter(a => a.isCustom).length,
+      notices: state.noticeBoardItems.length,
+      announcements: state.announcements.length
+    })
+
+    const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = state
+
+    const result = await apiClient.saveState(syncedData)
+    if (result.success && result.lastModified) {
+      setLastSyncedTimestamp(result.lastModified)
+      console.log("[v0] ✅ State saved successfully at:", new Date(result.lastModified).toLocaleTimeString(), {
+        timestamp: result.lastModified
+      })
+    } else {
+      console.error("[v0] ❌ Failed to save state:", result)
+    }
+  }, 100) // Changed from 500ms to 100ms - MUCH FASTER!
+
+  return () => {
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current)
     }
-
-    saveTimeoutRef.current = setTimeout(async () => {
-      console.log("[v0] 💾 Saving state to server...")
-
-      const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = state
-
-      const result = await apiClient.saveState(syncedData)
-      if (result.success && result.lastModified) {
-        setLastSyncedTimestamp(result.lastModified)
-        console.log("[v0] ✅ State saved successfully at:", new Date(result.lastModified).toLocaleTimeString())
-      } else {
-        console.error("[v0] ❌ Failed to save state:", result)
-      }
-    }, 500)
-
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current)
-      }
-    }
-  }, [state, serverConnected])
-
+  }
+}, [state, serverConnected])
   useEffect(() => {
     const checkDeviceRegistration = async () => {
       const deviceId = localStorage.getItem("integra_device_id")
@@ -803,16 +800,17 @@ const layoutItems = isEditingMainBoard
   : state.layouts[roleForLayout] || [];
 
 
-  const handleUserChange = (role: string) => {
-    const targetUser = state.users[role]
-    if (targetUser.passcode) {
-      setState({ ...state, pendingRoleChange: role })
-      setOpenModal("passcode")
-    } else {
-      setState({ ...state, currentUser: targetUser, editingLayoutForRole: null })
-      setIsEditingMainBoard(false)
-    }
+ const handleUserChange = (role: string) => {
+  const targetUser = state.users[role]
+  if (targetUser.passcode) {
+    setState({ ...state, pendingRoleChange: role })
+    setOpenModal("passcode")
+  } else {
+    localStorage.setItem('integra_last_user_role', role) // ✅ ADD THIS LINE
+    setState({ ...state, currentUser: targetUser, editingLayoutForRole: null })
+    setIsEditingMainBoard(false)
   }
+}
 
   const handlePasscodeSubmit = () => {
   if (!state.pendingRoleChange) return
@@ -882,6 +880,7 @@ const layoutItems = isEditingMainBoard
   }
 
   setUploadingPDF(true)
+  setIsSyncing(true) // STOP syncing during upload
 
   try {
     const pdfUrl = await apiClient.uploadPdf(selectedFile)
@@ -896,18 +895,31 @@ const layoutItems = isEditingMainBoard
       pinned: false,
     }
 
-    setState({
+    const updatedState = {
       ...state,
       noticeBoardItems: [...state.noticeBoardItems, newNotice],
-    })
+    }
+
+    setState(updatedState)
+
+    // Force immediate save to server
+    const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = updatedState
+    const result = await apiClient.saveState(syncedData)
+    if (result.success && result.lastModified) {
+      setLastSyncedTimestamp(result.lastModified)
+      console.log("[v0] ✅ Notice saved to server!")
+    }
 
     setNewNoticeForm({ title: "", url: "" })
     setSelectedFile(null)
+    
+    alert("Notice uploaded successfully!")
   } catch (error) {
     console.error("Error uploading PDF:", error)
     alert("Failed to upload PDF. Please try again.")
   } finally {
     setUploadingPDF(false)
+    setTimeout(() => setIsSyncing(false), 1000) // Resume syncing after 1 second
   }
 }
 
@@ -923,24 +935,47 @@ const handleRemoveNotice = async (noticeId: string) => {
   const notice = state.noticeBoardItems.find((n) => n.id === noticeId)
   if (!notice) return
 
+  setIsSyncing(true) // STOP syncing during delete
+
   try {
     await apiClient.deletePdf(notice.url)
 
-    setState({
+    const updatedState = {
       ...state,
       noticeBoardItems: state.noticeBoardItems.filter((n) => n.id !== noticeId),
-    })
+    }
+
+    setState(updatedState)
+
+    // Force immediate save
+    const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = updatedState
+    const result = await apiClient.saveState(syncedData)
+    if (result.success && result.lastModified) {
+      setLastSyncedTimestamp(result.lastModified)
+      console.log("[v0] ✅ Notice removed from server!")
+    }
+
+    setTimeout(() => setIsSyncing(false), 1000)
   } catch (error) {
     console.error("Error deleting PDF:", error)
     alert("Failed to delete PDF. The notice will be removed from the list.")
-    setState({
+    
+    const updatedState = {
       ...state,
       noticeBoardItems: state.noticeBoardItems.filter((n) => n.id !== noticeId),
-    })
+    }
+    
+    setState(updatedState)
+    
+    // Still save even if PDF delete failed
+    const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = updatedState
+    await apiClient.saveState(syncedData)
+    
+    setTimeout(() => setIsSyncing(false), 1000)
   }
 }
 
-  const handleTogglePin = (noticeId: string) => {
+  const handleTogglePin = async (noticeId: string) => {
   // Permission check: Only Administrator and Manager can pin/unpin notices
   if (state.currentUser.role !== "administrator" && state.currentUser.role !== "manager") {
     alert("Only administrators and managers can pin/unpin notices")
@@ -957,10 +992,24 @@ const handleRemoveNotice = async (noticeId: string) => {
     return
   }
 
-  setState({
+  setIsSyncing(true) // STOP syncing during pin/unpin
+
+  const updatedState = {
     ...state,
     noticeBoardItems: state.noticeBoardItems.map((n) => (n.id === noticeId ? { ...n, pinned: !n.pinned } : n)),
-  })
+  }
+
+  setState(updatedState)
+
+  // Force immediate save
+  const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = updatedState
+  const result = await apiClient.saveState(syncedData)
+  if (result.success && result.lastModified) {
+    setLastSyncedTimestamp(result.lastModified)
+    console.log("[v0] ✅ Pin status saved to server!")
+  }
+
+  setTimeout(() => setIsSyncing(false), 1000)
 }
 
   const handleOpenLayoutEditor = () => {
@@ -1092,7 +1141,7 @@ const handleAddToLayout = (appId: string) => {
     setEditingLayout((prev) => prev.filter((item) => item.id !== itemId))
   }
 
-  const handleCreateCustomApp = () => {
+const handleCreateCustomApp = async () => {
   if (!customAppForm.name || !customAppForm.url) {
     alert("Please fill in all required fields")
     return
@@ -1108,13 +1157,15 @@ const handleAddToLayout = (appId: string) => {
     return
   }
 
+  setIsSyncing(true) // STOP syncing during app creation
+
   const newApp: App = {
     id: `custom_${Date.now()}`,
     name: customAppForm.name,
-    icon: customAppForm.iconType === "fontawesome" ? customAppForm.icon : "", // FontAwesome class OR empty
-    iconType: customAppForm.iconType, // NEW: "fontawesome" or "image"
+    icon: customAppForm.iconType === "fontawesome" ? customAppForm.icon : "",
+    iconType: customAppForm.iconType,
     iconSize: customAppForm.iconSize || 96,
-    customIcon: customAppForm.iconType === "image" ? customAppForm.iconImage : null, // NEW: base64 image OR null
+    customIcon: customAppForm.iconType === "image" ? customAppForm.iconImage : null,
     url: customAppForm.url,
     description: customAppForm.description,
     roles: ["administrator", "manager", "shop_floor"],
@@ -1128,7 +1179,7 @@ const handleAddToLayout = (appId: string) => {
     size: { col: 1, row: 1 },
   }
 
-  setState({
+  const updatedState = {
     ...state,
     allAvailableApps: [...state.allAvailableApps, newApp],
     layouts: {
@@ -1137,39 +1188,62 @@ const handleAddToLayout = (appId: string) => {
       manager: [...state.layouts.manager, newLayoutItem],
       shop_floor: [...state.layouts.shop_floor, newLayoutItem],
     },
-  })
+  }
+
+  setState(updatedState)
+
+  // Force immediate save using the UPDATED state
+  const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = updatedState
+  
+  const result = await apiClient.saveState(syncedData)
+  if (result.success && result.lastModified) {
+    setLastSyncedTimestamp(result.lastModified)
+    console.log("[v0] ✅ Custom app saved to server!")
+  }
 
   // Reset form
   setCustomAppForm({
     name: "",
     url: "",
     icon: "fa-globe",
-    iconType: "fontawesome", // NEW
-    iconImage: "", // NEW
+    iconType: "fontawesome",
+    iconImage: "",
+    iconSize: 96,
     description: "",
     type: "app",
   })
   setShowCustomAppForm(null)
+
+  setTimeout(() => setIsSyncing(false), 1000)
 }
 
-  const handleDeleteCustomApp = (appId: string) => {
-    if (!confirm("Are you sure you want to delete this custom app?")) return
+const handleDeleteCustomApp = async (appId: string) => {
+  if (!confirm("Are you sure you want to delete this custom app?")) return
 
-    // Remove from allAvailableApps
-    setState({
-      ...state,
-      allAvailableApps: state.allAvailableApps.filter((app) => app.id !== appId),
-      // Also remove from all layouts
-      layouts: Object.fromEntries(
-        Object.entries(state.layouts).map(([role, layout]) => [role, layout.filter((item) => item.id !== appId)]),
-      ),
-    })
+  setIsSyncing(true) // STOP syncing during delete
+
+  const updatedState = {
+    ...state,
+    allAvailableApps: state.allAvailableApps.filter((app) => app.id !== appId),
+    // Also remove from all layouts
+    layouts: Object.fromEntries(
+      Object.entries(state.layouts).map(([role, layout]) => [role, layout.filter((item) => item.id !== appId)]),
+    ),
   }
 
-  const canManageTrainingRecords =
-  state.currentUser.role === "administrator" ||
-  state.currentUser.role === "manager"
+  setState(updatedState)
 
+  // Force immediate save
+  const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = updatedState
+  
+  const result = await apiClient.saveState(syncedData)
+  if (result.success && result.lastModified) {
+    setLastSyncedTimestamp(result.lastModified)
+    console.log("[v0] ✅ Custom app deleted from server!")
+  }
+
+  setTimeout(() => setIsSyncing(false), 1000)
+}
 
   const handleAddAnnouncement = () => {
     if (!newAnnouncement.trim()) return
@@ -1405,28 +1479,32 @@ return (
         canManage={canManage}
         isAdmin={isAdmin}
         onOpenTimeClock={() => window.open("https://integrasystems.fulcrumpro.com/timeclock/#/", "_blank")}
+          theme={state?.theme} 
       />
 
       <AnnouncementTicker
         announcements={state.announcements}
         onEdit={() => setOpenModal("announcements")}
         canManage={canManage}
-         headerColor={theme.headerColor}
+    headerColor={state?.theme?.headerColor || '#0891b2'}
       />
 
       <main className="flex-grow p-8 sm:p-10 lg:p-14 overflow-y-auto">
         <div className="flex justify-between items-start mb-10">
           <div className="flex-1">
- <h2 className="text-4xl lg:text-5xl font-semibold text-foreground mb-3" style={{ fontFamily: theme.font }}>
-              {isEditingMainBoard ? (
-                <span className="flex items-center gap-4">
-                  <i className="fas fa-edit text-primary"></i>
-                  Editing Layout: {state.users[state.editingLayoutForRole || state.currentUser.role]?.name}
-                </span>
-              ) : (
-                state.config.appLibraryTitle
-              )}
-            </h2>
+            <h2 
+  className="text-4xl lg:text-5xl font-semibold text-foreground mb-3" 
+  style={{ fontFamily: state?.theme?.font }}
+>
+  {isEditingMainBoard ? (
+    <span className="flex items-center gap-4">
+      <i className="fas fa-edit text-primary"></i>
+      Editing Layout: {state.users[state.editingLayoutForRole || state.currentUser.role]?.name}
+    </span>
+  ) : (
+    state.config.appLibraryTitle
+  )}
+</h2>
             <p className="text-lg text-muted-foreground">
               {isEditingMainBoard
                 ? "Drag apps to reorder, use controls to resize, then save your changes"
@@ -1605,7 +1683,12 @@ return (
                 </h4>
                 {isAdmin && (
   <div className="p-4 bg-card border border-border rounded-xl">
-    <LogoSettings />
+    <LogoSettingsSynced 
+      state={state}
+      setState={setState}
+      setLastSyncedTimestamp={setLastSyncedTimestamp}
+      setIsSyncing={setIsSyncing}
+    />
   </div>
 )}
         <div className="space-y-6">
@@ -1737,7 +1820,7 @@ return (
         </div>
       )}
 
-     {openModal === "theme" && (
+ {openModal === "theme" && (
   <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
     <div className="bg-white rounded-2xl shadow-lg p-6 w-[420px] space-y-4">
       <h2 className="text-xl font-semibold text-gray-700">Customize Integra OS</h2>
@@ -1747,8 +1830,14 @@ return (
           Primary Color:
           <input
             type="color"
-            value={theme.primary}
-            onChange={(e) => setTheme({ ...theme, primary: e.target.value })}
+            value={state?.theme?.primary || '#0067b8'}
+            onChange={(e) => {
+              const updatedState = {
+                ...state,
+                theme: { ...state.theme, primary: e.target.value }
+              }
+              setState(updatedState)
+            }}
             className="ml-2"
           />
         </label>
@@ -1757,8 +1846,14 @@ return (
           Header/Announcement Bar Color:
           <input
             type="color"
-            value={theme.headerColor || '#0891b2'}
-            onChange={(e) => setTheme({ ...theme, headerColor: e.target.value })}
+            value={state?.theme?.headerColor || '#0891b2'}
+            onChange={(e) => {
+              const updatedState = {
+                ...state,
+                theme: { ...state.theme, headerColor: e.target.value }
+              }
+              setState(updatedState)
+            }}
             className="ml-2"
           />
         </label>
@@ -1767,8 +1862,14 @@ return (
           Background Color:
           <input
             type="color"
-            value={theme.background}
-            onChange={(e) => setTheme({ ...theme, background: e.target.value })}
+            value={state?.theme?.background || '#f5f9ff'}
+            onChange={(e) => {
+              const updatedState = {
+                ...state,
+                theme: { ...state.theme, background: e.target.value }
+              }
+              setState(updatedState)
+            }}
             className="ml-2"
           />
         </label>
@@ -1776,8 +1877,14 @@ return (
         <label className="block">
           Font Family:
           <select
-            value={theme.font}
-            onChange={(e) => setTheme({ ...theme, font: e.target.value })}
+            value={state?.theme?.font || 'Inter, sans-serif'}
+            onChange={(e) => {
+              const updatedState = {
+                ...state,
+                theme: { ...state.theme, font: e.target.value }
+              }
+              setState(updatedState)
+            }}
             className="mt-1 border rounded-md p-1"
           >
             <option value="Inter, sans-serif">Inter</option>
@@ -1795,7 +1902,19 @@ return (
           Cancel
         </button>
         <button
-          onClick={() => setOpenModal(null)}
+          onClick={async () => {
+            setIsSyncing(true)
+            
+            const { currentUser, editingLayoutForRole, pendingRoleChange, ...syncedData } = state
+            const result = await apiClient.saveState(syncedData)
+            if (result.success && result.lastModified) {
+              setLastSyncedTimestamp(result.lastModified)
+              console.log("[v0] ✅ Theme saved to server!")
+            }
+            
+            setOpenModal(null)
+            setTimeout(() => setIsSyncing(false), 1000)
+          }}
           className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/80"
         >
           Save

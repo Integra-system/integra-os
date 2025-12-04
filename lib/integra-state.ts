@@ -19,6 +19,20 @@ export interface App {
   customIcon?: string | null
 }
 
+export interface Theme {
+  primary: string
+  secondary: string
+  accent: string
+  background: string
+  text: string
+  font: string
+  logo: string
+   logoWidth?: number  
+  logoAlt?: string   
+  headerColor?: string
+}
+
+
 export interface LayoutItem {
   id: string
   size: { col: number; row: number }
@@ -83,6 +97,7 @@ export interface IntegraSyncedData {
     iconColorOptions: Array<{ name: string; class: string }>
     tileColorOptions: Array<{ name: string; class: string }>
   }
+    theme: Theme  
   layouts: Record<string, LayoutItem[]>
   allAvailableApps: App[]
   announcements: string[]
@@ -240,6 +255,18 @@ export function getDefaultState(): IntegraState {
       manager: { name: "Shift Manager", role: "manager", passcode: "5589" },
       shop_floor: { name: "Shop Floor Operator", role: "shop_floor", passcode: null },
     },
+    theme: {  // ✅ ADD THIS ENTIRE BLOCK HERE
+    primary: "#0067b8",
+    secondary: "#ffffff",
+    accent: "#e0f0ff",
+    background: "#f5f9ff",
+    text: "#1a1a1a",
+    font: "Inter, sans-serif",
+    logo: "/assets/integra-logo.png",
+    logoWidth: 240,        
+  logoAlt: "Integra OS", 
+    headerColor: "#0891b2"
+  },
     config: {
       appLibraryTitle: "Application Hub",
       appLibrarySubtitle: "Launch your assigned applications and web links.",
