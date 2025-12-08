@@ -6,8 +6,7 @@ import { useState, useEffect, useRef } from "react"
 import { IntegraHeader } from "@/components/integra/header"
 import { AnnouncementTicker } from "@/components/integra/announcement-ticker"
 import { WeatherWidget } from "@/components/integra/widgets/weather-widget"
-import { ProductionWidget } from "@/components/integra/widgets/production-widget"
-import { MachineStatusWidget } from "@/components/integra/widgets/machine-status-widget"
+
 import { NoticeBoardWidget } from "@/components/integra/widgets/notice-board-widget"
 import { CommunicationApp } from "@/components/integra/communication-app"
 import { ServerConfig } from "@/components/integra/server-config"
@@ -1265,10 +1264,8 @@ const handleDeleteCustomApp = async (appId: string) => {
     switch (app.id) {
       case "weather_widget":
         return <WeatherWidget iconColor={state.config.iconColor} />
-      case "prod_widget":
-        return <ProductionWidget iconColor={state.config.iconColor} />
-      case "machine_status_widget":
-        return <MachineStatusWidget iconColor={state.config.iconColor} />
+      
+
       case "notice_widget":
         return (
           <NoticeBoardWidget
@@ -3079,7 +3076,7 @@ return (
                             <span>{new Date(submission.completedDate).toLocaleDateString()}</span>
                           </div>
                           <div className="flex items-center gap-1">
-                            <i className="fas fa-clock"></i>
+                            <i className="fas fa-user-clock"></i>
                             <span>{new Date(submission.completedDate).toLocaleTimeString()}</span>
                           </div>
                         </div>

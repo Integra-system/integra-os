@@ -121,26 +121,8 @@ export interface IntegraState extends IntegraSyncedData {
 
 export function getDefaultState(): IntegraState {
   const allApps: App[] = [
-    {
-      id: "inv_ctrl",
-      name: "Inventory Control",
-      icon: "fa-boxes-stacked",
-      url: "#inventory",
-      description: "Track materials and goods.",
-      roles: ["administrator", "manager"],
-      type: "app",
-    },
-    {
-      id: "prod_analytics",
-      name: "Production Analytics",
-      icon: "fa-chart-line",
-      url: "#analytics",
-      description: "Visualize production metrics.",
-      roles: ["administrator", "manager"],
-      type: "app",
-      hasGeminiFeature: true,
-      modalId: "prod-details",
-    },
+   
+    
     {
       id: "job_movements",
       name: "Job Movements",
@@ -218,14 +200,7 @@ export function getDefaultState(): IntegraState {
       roles: ["administrator", "manager", "shop_floor"],
       type: "widget",
     },
-    {
-      id: "prod_widget",
-      name: "Production Tracker",
-      icon: "fa-chart-simple",
-      description: "Live production line metrics.",
-      roles: ["administrator", "manager"],
-      type: "widget",
-    },
+    
     {
       id: "notice_widget",
       name: "Notice Board",

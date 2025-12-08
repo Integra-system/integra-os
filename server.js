@@ -26,6 +26,31 @@ function getLocalIPAddresses() {
   return ips.sort()
 }
 
+// Get primary local IP (preferred for display)
+function getPrimaryIP() {
+  const nets = os.networkInterfaces()
+  
+  // Prefer 192.168.x.x addresses
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal && net.address.startsWith('192.168')) {
+        return net.address
+      }
+    }
+  }
+  
+  // Fallback to any non-internal IPv4
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) {
+        return net.address
+      }
+    }
+  }
+  
+  return '127.0.0.1'
+}
+
 // Read IP addresses from existing certificate
 function getCertificateIPs(certPath) {
   if (!fs.existsSync(certPath)) {
@@ -64,7 +89,7 @@ function arraysMatch(arr1, arr2) {
 
 // Generate SSL certificates using node-forge
 function generateCertificates(certsDir, certPath, keyPath) {
-  console.log('Generating SSL certificates for this computer...')
+  console.log('🔐 Generating SSL certificates for this computer...')
   
   if (!fs.existsSync(certsDir)) {
     fs.mkdirSync(certsDir, { recursive: true })
@@ -75,20 +100,20 @@ function generateCertificates(certsDir, certPath, keyPath) {
     const ips = getLocalIPAddresses()
     
     // Generate key pair
-    console.log('Generating RSA key pair...')
+    console.log('   → Generating RSA key pair (2048-bit)...')
     const keys = forge.pki.rsa.generateKeyPair(2048)
     
     // Create certificate
     const cert = forge.pki.createCertificate()
     cert.publicKey = keys.publicKey
-    cert.serialNumber = '01'
+    cert.serialNumber = '01' + Date.now().toString()
     cert.validity.notBefore = new Date()
     cert.validity.notAfter = new Date()
-    cert.validity.notAfter.setFullYear(cert.validity.notBefore.getFullYear() + 1)
+    cert.validity.notAfter.setFullYear(cert.validity.notBefore.getFullYear() + 10) // 10 years validity
     
     const attrs = [{
       name: 'commonName',
-      value: 'localhost'
+      value: 'Integra Systems Kiosk Server'
     }, {
       name: 'countryName',
       value: 'AU'
@@ -97,13 +122,13 @@ function generateCertificates(certsDir, certPath, keyPath) {
       value: 'Victoria'
     }, {
       name: 'localityName',
-      value: 'Melbourne'
+      value: 'Broadmeadows'
     }, {
       name: 'organizationName',
       value: 'Integra Systems'
     }, {
       shortName: 'OU',
-      value: 'IntegraOS'
+      value: 'Manufacturing Operations'
     }]
     
     cert.setSubject(attrs)
@@ -111,12 +136,13 @@ function generateCertificates(certsDir, certPath, keyPath) {
     
     // Add extensions
     const altNames = [
-      { type: 2, value: 'localhost' } // DNS
+      { type: 2, value: 'localhost' },
+      { type: 2, value: 'integra-kiosk' }
     ]
     
     // Add all IPs
     for (const ip of ips) {
-      altNames.push({ type: 7, ip: ip }) // IP address
+      altNames.push({ type: 7, ip: ip })
     }
     
     cert.setExtensions([{
@@ -132,19 +158,7 @@ function generateCertificates(certsDir, certPath, keyPath) {
     }, {
       name: 'extKeyUsage',
       serverAuth: true,
-      clientAuth: true,
-      codeSigning: true,
-      emailProtection: true,
-      timeStamping: true
-    }, {
-      name: 'nsCertType',
-      server: true,
-      client: true,
-      email: true,
-      objsign: true,
-      sslCA: true,
-      emailCA: true,
-      objCA: true
+      clientAuth: true
     }, {
       name: 'subjectAltName',
       altNames: altNames
@@ -167,21 +181,25 @@ function generateCertificates(certsDir, certPath, keyPath) {
     fs.writeFileSync(certPath, certPem)
     fs.writeFileSync(keyPath, keyPem)
     
-    console.log('✓ SSL certificates generated successfully!')
-    console.log('✓ Certificate valid for IPs:', ips.join(', '))
+    console.log('   ✅ SSL certificates generated successfully!')
+    console.log('   📄 Certificate: ' + certPath)
+    console.log('   🔑 Private Key: ' + keyPath)
+    console.log('   📍 Valid for IPs: ' + ips.join(', '))
+    console.log('   📅 Valid until: ' + cert.validity.notAfter.toLocaleDateString())
+    
     return true
   } catch (error) {
-    console.error('✗ Failed to generate SSL certificates:', error.message)
+    console.error('   ❌ Failed to generate SSL certificates:', error.message)
     return false
   }
 }
 
 // Ensure certificates exist and match current IPs
 function ensureCertificates() {
-  const userDataPath = process.env.USER_DATA_PATH || path.join(os.homedir(), '.integraos')
-  const certsDir = path.join(userDataPath, 'certs')
-  const certPath = path.join(certsDir, 'cert.pem')
-  const keyPath = path.join(certsDir, 'key.pem')
+  // Use ./certs in the app directory (so it's in the same folder as Server.exe)
+  const certsDir = path.join(__dirname, '..', 'certs')
+  const certPath = path.join(certsDir, 'server-cert.pem')
+  const keyPath = path.join(certsDir, 'server-key.pem')
 
   // Get current IPs
   const currentIPs = getLocalIPAddresses()
@@ -190,9 +208,9 @@ function ensureCertificates() {
   const certsExist = fs.existsSync(certPath) && fs.existsSync(keyPath)
   
   if (!certsExist) {
-    console.log('No SSL certificates found - generating new ones...')
+    console.log('📋 No SSL certificates found - generating new ones...')
     generateCertificates(certsDir, certPath, keyPath)
-    return { cert: certPath, key: keyPath }
+    return { cert: certPath, key: keyPath, certsDir }
   }
   
   // Check if IPs match
@@ -200,46 +218,53 @@ function ensureCertificates() {
   const ipsMatch = arraysMatch(currentIPs, certIPs)
   
   if (!ipsMatch) {
-    console.log('Computer IP address changed - regenerating certificates...')
-    console.log('Old IPs:', certIPs.join(', '))
-    console.log('New IPs:', currentIPs.join(', '))
+    console.log('🔄 Computer IP address changed - regenerating certificates...')
+    console.log('   Old IPs: ' + certIPs.join(', '))
+    console.log('   New IPs: ' + currentIPs.join(', '))
     generateCertificates(certsDir, certPath, keyPath)
   } else {
-    console.log('✓ Using existing SSL certificates')
-    console.log('✓ Certificate valid for:', currentIPs.join(', '))
+    console.log('✅ Using existing SSL certificates')
+    console.log('   📍 Valid for: ' + currentIPs.join(', '))
   }
 
-  return { cert: certPath, key: keyPath }
+  return { cert: certPath, key: keyPath, certsDir }
 }
 
-console.log('═══════════════════════════════════════════════')
-console.log('   IntegraOS Server - Commercial Version')
-console.log('═══════════════════════════════════════════════')
+console.log('')
+console.log('═══════════════════════════════════════════════════════')
+console.log('   🚀 IntegraOS Server - Commercial Version')
+console.log('═══════════════════════════════════════════════════════')
+console.log('')
 console.log('Initializing...')
-console.log('Port:', port)
-console.log('Mode:', dev ? 'development' : 'production')
+console.log('Port: ' + port)
+console.log('Mode: ' + (dev ? 'development' : 'production'))
 console.log('')
 
 // Generate or load certificates
 let httpsOptions = {}
+let certsDir = ''
 try {
-  const { cert, key } = ensureCertificates()
+  const certInfo = ensureCertificates()
   httpsOptions = {
-    key: fs.readFileSync(key),
-    cert: fs.readFileSync(cert)
+    key: fs.readFileSync(certInfo.key),
+    cert: fs.readFileSync(certInfo.cert)
   }
-  console.log('✓ SSL certificates loaded successfully')
+  certsDir = certInfo.certsDir
+  console.log('✅ SSL certificates loaded successfully')
+  console.log('')
 } catch (error) {
-  console.error('✗ SSL certificate error:', error.message)
-  console.error('✗ WebRTC and HTTPS features will not work!')
+  console.error('❌ SSL certificate error:', error.message)
+  console.error('❌ WebRTC and HTTPS features will not work!')
+  console.log('')
   process.exit(1)
 }
 
 const app = next({ dev, hostname, port, dir: __dirname })
 const handle = app.getRequestHandler()
 
-console.log('')
+
 console.log('Starting Next.js server...')
+console.log('')
 
 app.prepare()
   .then(() => {
@@ -256,23 +281,39 @@ app.prepare()
       if (err) throw err
       
       const ips = getLocalIPAddresses()
+      const primaryIP = getPrimaryIP()
       
+      console.log('═══════════════════════════════════════════════════════')
+      console.log('   ✅ IntegraOS Server is RUNNING!')
+      console.log('═══════════════════════════════════════════════════════')
       console.log('')
-      console.log('═══════════════════════════════════════════════')
-      console.log('   ✓ IntegraOS Server is RUNNING!')
-      console.log('═══════════════════════════════════════════════')
+      console.log('📡 Access IntegraOS from:')
       console.log('')
-      console.log('Access server from any computer at:')
+      console.log('   PRIMARY: https://' + primaryIP + ':' + port)
       console.log('')
-      ips.forEach(ip => {
-        console.log(`   🌐  https://${ip}:${port}`)
-      })
+      if (ips.length > 1) {
+        console.log('   Alternative URLs:')
+        ips.forEach(ip => {
+          if (ip !== primaryIP) {
+            console.log('   • https://' + ip + ':' + port)
+          }
+        })
+        console.log('')
+      }
+      console.log('🔒 HTTPS Security:')
+      console.log('   Certificate: ' + certsDir + '/server-cert.pem')
       console.log('')
-      console.log('Keep this window open while using IntegraOS')
-      console.log('═══════════════════════════════════════════════')
+      console.log('⚠️  To remove browser security warnings:')
+      console.log('   → Run "install-certificate.bat" as Administrator')
+      console.log('   → This only needs to be done ONCE per kiosk')
+      console.log('')
+      console.log('📝 Keep this window open while using IntegraOS')
+      console.log('═══════════════════════════════════════════════════════')
+      console.log('')
+   
     })
   })
   .catch((err) => {
-    console.error('Failed to start server:', err)
+    console.error('❌ Failed to start server:', err)
     process.exit(1)
   })

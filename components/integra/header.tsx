@@ -76,7 +76,7 @@ export function IntegraHeader({
           className="touch-target touch-feedback p-3 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
           title="Time Clock"
         >
-          <i className="fas fa-clock text-2xl w-6 h-6 flex items-center justify-center"></i>
+          <i className="fas fa-user-clock text-2xl w-6 h-6 flex items-center justify-center"></i>
         </button>
         {canManage && (
           <>

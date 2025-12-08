@@ -1,10 +1,14 @@
 [
-  
   {
     "deviceId": "device_1764733481158_jvwh81p_s6f",
-
     "deviceName": "Device-EUO1MW",
     "registeredAt": "2025-12-03T03:44:42.672Z",
     "lastSeen": "2025-12-03T03:44:42.672Z"
+  },
+  {
+    "deviceId": "device_1765226426432_fi0yvrh_cc8",
+    "deviceName": "Device-XBMTMP",
+    "registeredAt": "2025-12-08T20:40:26.705Z",
+    "lastSeen": "2025-12-08T20:40:26.705Z"
   }
 ]
